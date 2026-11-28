@@ -21,5 +21,9 @@ describe('Health Check API', () => {
     expect(res.body.error).toBeDefined();
     expect(res.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('enables trust proxy for reverse-proxied Render/Vercel X-Forwarded-For headers', () => {
+    expect(app.get('trust proxy')).toBe(1);
+  });
 });
 

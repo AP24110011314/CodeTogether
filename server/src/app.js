@@ -12,6 +12,7 @@ import runsRouter from './routes/runs.js';
 import aiTutorRouter from './routes/aiTutor.js';
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(helmet());
 app.use(
