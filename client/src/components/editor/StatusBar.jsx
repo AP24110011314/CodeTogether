@@ -132,13 +132,14 @@ export function StatusBar({ language = 'javascript', getEditorInstance }) {
 
 const styles = {
   statusBar: {
-    height: '28px',
+    height: '30px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '0 12px',
     borderRadius: 0,
-    borderTop: '1px solid var(--glass-border-subtle)',
+    backgroundColor: 'var(--glass-bg-subtle)',
+    borderTop: '1px solid var(--glass-border)',
     borderBottom: 'none',
     borderLeft: 'none',
     borderRight: 'none',

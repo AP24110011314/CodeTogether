@@ -425,7 +425,7 @@ const styles = {
   },
   inputArea: {
     padding: '12px 14px',
-    borderTop: '1px solid var(--glass-border-subtle)',
+    borderTop: '1px solid var(--glass-border)',
     display: 'flex',
     flexDirection: 'column',
     gap: '8px',

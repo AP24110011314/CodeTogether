@@ -595,21 +595,18 @@ export default function Room() {
         {/* Main Editor & Output Panel Area */}
         {(!isMobile || mobileView === 'code' || mobileView === 'console') && (
           <div style={styles.editorArea}>
-            <div
-              style={{
-                ...styles.editorContainer,
-                display: isMobile && mobileView === 'console' ? 'none' : 'block',
-              }}
-            >
-              <CodeEditor onEditorMount={(ed) => { editorRef.current = ed; }} />
-            </div>
-
-            {/* Status Bar */}
             {(!isMobile || mobileView === 'code') && (
-              <StatusBar
-                language={language}
-                getEditorInstance={() => editorRef.current}
-              />
+              <div className="glass" style={styles.editorBox}>
+                <div style={styles.editorContainer}>
+                  <CodeEditor onEditorMount={(ed) => { editorRef.current = ed; }} />
+                </div>
+
+                {/* Status Bar */}
+                <StatusBar
+                  language={language}
+                  getEditorInstance={() => editorRef.current}
+                />
+              </div>
             )}
 
             {/* Bottom Execution Console */}
@@ -799,6 +796,8 @@ const styles = {
     flexDirection: 'column',
     overflow: 'hidden',
     position: 'relative',
+    padding: '8px',
+    gap: '8px',
   },
   centerContainer: {
     minHeight: '100dvh',
@@ -877,6 +876,7 @@ const styles = {
   workspace: {
     flex: 1,
     display: 'flex',
+    gap: '8px',
     overflow: 'hidden',
     position: 'relative',
   },
@@ -884,7 +884,18 @@ const styles = {
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
+    gap: '8px',
     overflow: 'hidden',
+    minWidth: 0,
+  },
+  editorBox: {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    borderRadius: 'var(--radius-md)',
+    border: '1px solid var(--glass-border)',
+    boxShadow: 'var(--glass-shadow)',
   },
   editorContainer: {
     flex: 1,
@@ -892,14 +903,12 @@ const styles = {
     backgroundColor: 'var(--editor-bg)',
   },
   sidePanel: {
-    width: '330px',
+    width: '340px',
     display: 'flex',
     flexDirection: 'column',
-    borderRadius: 0,
-    borderTop: 'none',
-    borderBottom: 'none',
-    borderRight: 'none',
-    borderLeft: '1px solid var(--glass-border)',
+    borderRadius: 'var(--radius-md)',
+    border: '1px solid var(--glass-border)',
+    boxShadow: 'var(--glass-shadow)',
     overflow: 'hidden',
     flexShrink: 0,
     zIndex: 10,
@@ -912,16 +921,16 @@ const styles = {
     bottom: 'calc(56px + env(safe-area-inset-bottom, 0px))',
     width: '100%',
     zIndex: 900,
-    borderLeft: 'none',
+    borderRadius: 'var(--radius-md)',
     backgroundColor: 'var(--bg-base)',
   },
   sideHeader: {
-    height: '42px',
+    height: '44px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: '0 10px 0 14px',
-    borderBottom: '1px solid var(--glass-border-subtle)',
+    padding: '0 10px 0 12px',
+    borderBottom: '1px solid var(--glass-border)',
     backgroundColor: 'var(--glass-bg-subtle)',
     flexShrink: 0,
   },
@@ -934,9 +943,9 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: '5px',
-    padding: '5px 8px',
+    padding: '5px 9px',
     background: 'transparent',
-    border: 'none',
+    border: '1px solid transparent',
     color: 'var(--text-secondary)',
     fontSize: '0.75rem',
     fontWeight: '500',
@@ -946,9 +955,10 @@ const styles = {
   },
   activeSideTab: {
     background: 'var(--glass-bg-strong)',
+    border: '1px solid var(--glass-border)',
     color: 'var(--primary)',
     fontWeight: '600',
-    boxShadow: 'var(--glass-shadow)',
+    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)',
   },
   sideCollapseBtn: {
     padding: '4px',

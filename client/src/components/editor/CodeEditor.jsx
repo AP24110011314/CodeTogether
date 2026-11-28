@@ -51,15 +51,15 @@ export function CodeEditor({ onEditorMount }) {
         { token: 'function', foreground: '7C93FF' },
       ],
       colors: {
-        'editor.background': '#0B1020',
-        'editor.foreground': '#E8ECF8',
+        'editor.background': '#050608',
+        'editor.foreground': '#F1F5F9',
         'editorCursor.foreground': '#7C93FF',
-        'editor.lineHighlightBackground': '#11193677',
+        'editor.lineHighlightBackground': '#101420',
         'editorLineNumber.foreground': '#475569',
         'editorLineNumber.activeForeground': '#7C93FF',
-        'editor.selectionBackground': '#4F6BF640',
-        'editor.inactiveSelectionBackground': '#4F6BF620',
-        'editorIndentGuide.background': '#1E293B',
+        'editor.selectionBackground': '#4F6BF645',
+        'editor.inactiveSelectionBackground': '#4F6BF622',
+        'editorIndentGuide.background': '#1A1F2E',
         'editorIndentGuide.activeBackground': '#4F6BF6',
       },
     });
@@ -275,7 +275,7 @@ export function CodeEditor({ onEditorMount }) {
       ? '#FFFFFF'
       : activeMonacoTheme === 'hc-black'
       ? '#000000'
-      : '#0B1020';
+      : '#050608';
 
   return (
     <div style={{ ...styles.editorContainer, backgroundColor: containerBg }}>
