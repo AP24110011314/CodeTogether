@@ -10,7 +10,7 @@ const getInitialPreference = (key, fallback) => {
   try {
     const val = localStorage.getItem(`codetogether:${key}`);
     return val !== null ? JSON.parse(val) : fallback;
-  } catch (e) {
+  } catch {
     return fallback;
   }
 };
@@ -42,6 +42,7 @@ export const useRoomStore = create((set, get) => ({
   latestRunResult: null,
   runError: null,
   stdin: '',
+  followingUserId: null,
 
   preferences: {
     theme: getInitialPreference('theme', 'vs-dark'),
@@ -84,7 +85,16 @@ export const useRoomStore = create((set, get) => ({
 
   setAwarenessUsers: (awarenessUsers) => set({ awarenessUsers }),
 
+  setFollowingUserId: (followingUserId) => set({ followingUserId }),
+
   setMessages: (messages) => set({ messages }),
+
+  updateMessageReactions: (messageId, reactions) =>
+    set((state) => ({
+      messages: state.messages.map((m) =>
+        m.id === messageId ? { ...m, reactions } : m
+      ),
+    })),
 
   addMessage: (message) =>
     set((state) => {

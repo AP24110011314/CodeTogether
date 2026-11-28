@@ -1,10 +1,11 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore.js';
 import { getRoomsApi, deleteRoomApi } from '../api/rooms.js';
 import { CreateRoomModal } from '../components/room/CreateRoomModal.jsx';
 import { JoinClassInput } from '../components/room/JoinClassInput.jsx';
 import { ThemeToggle } from '../components/common/ThemeToggle.jsx';
+import { toast } from '../store/toastStore.js';
 import {
   Code2,
   Plus,
@@ -66,8 +67,9 @@ export default function Dashboard() {
     try {
       await deleteRoomApi(roomId);
       setRooms((prev) => prev.filter((r) => r.id !== roomId && r._id !== roomId));
+      toast.success('Workspace deleted');
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to delete room');
+      toast.error(err.response?.data?.error?.message || 'Failed to delete room');
     }
   };
 
@@ -134,7 +136,7 @@ export default function Dashboard() {
               <span style={styles.userName}>{user?.name}</span>
               <span style={styles.userEmail}>{user?.email}</span>
             </div>
-            <button onClick={logout} className="btn btn-ghost" style={styles.logoutBtn} title="Sign Out">
+            <button onClick={logout} className="btn btn-ghost" style={styles.logoutBtn} title="Sign Out" aria-label="Sign out">
               <LogOut size={16} />
             </button>
           </div>
@@ -376,7 +378,7 @@ export default function Dashboard() {
 
 const styles = {
   container: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
     display: 'flex',
     flexDirection: 'column',
   },
@@ -430,7 +432,8 @@ const styles = {
   navRight: {
     display: 'flex',
     alignItems: 'center',
-    gap: '16px',
+    gap: '10px',
+    flexShrink: 0,
   },
   userProfile: {
     display: 'flex',
@@ -619,7 +622,7 @@ const styles = {
   },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
     gap: '20px',
   },
   roomCard: {

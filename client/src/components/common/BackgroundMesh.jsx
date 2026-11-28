@@ -1,5 +1,3 @@
-import React from 'react';
-
 export function BackgroundMesh() {
   return (
     <div className="app-mesh-bg" aria-hidden="true">

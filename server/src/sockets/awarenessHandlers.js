@@ -1,10 +1,17 @@
+import mongoose from 'mongoose';
 import * as awarenessProtocol from 'y-protocols/awareness';
+import { z } from 'zod';
 import { yjsManager } from '../services/yjsManager.js';
 import { Room } from '../models/Room.js';
 import { can, getUserRoleInRoom } from '../services/permissions.js';
 import logger from '../utils/logger.js';
 
 export const MAX_AWARENESS_BYTES = 64 * 1024; // 64 KB cap per update
+
+const awarenessUpdateSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+  update: z.any().refine((v) => v !== undefined && v !== null, 'update required'),
+});
 
 export function sendInitialAwareness(socket, roomId) {
   const awareness = yjsManager.getAwareness(roomId);
@@ -47,8 +54,9 @@ export function registerAwarenessHandlers(io, socket) {
 
   socket.on('awareness:update', async (payload) => {
     try {
-      const { roomId, update } = payload || {};
-      if (!roomId || !update) return;
+      const parsed = awarenessUpdateSchema.safeParse(payload || {});
+      if (!parsed.success) return;
+      const { roomId, update } = parsed.data;
 
       const updateBytes = new Uint8Array(update);
       if (updateBytes.byteLength > MAX_AWARENESS_BYTES) {

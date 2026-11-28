@@ -266,5 +266,28 @@ describe('Rooms API', () => {
       expect(isMember).toBe(false);
     });
   });
+
+  describe('Validation & Initial Code', () => {
+    it('returns 400 INVALID_ID for malformed room IDs instead of 500', async () => {
+      const res = await request(app)
+        .patch('/api/rooms/not-a-valid-id')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: 'Test' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_ID');
+    });
+
+    it('initializes Document with Yjs state when initialCode is provided', async () => {
+      const res = await request(app)
+        .post('/api/rooms')
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ name: 'From Snippet', language: 'python', initialCode: 'print("hello from snippet")' });
+
+      expect(res.status).toBe(201);
+      const docRecord = await Document.findOne({ roomId: res.body.room.id });
+      expect(docRecord.yjsState.length).toBeGreaterThan(0);
+    });
+  });
 });
 

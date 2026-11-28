@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
 import { Message } from '../models/Message.js';
 import { Room } from '../models/Room.js';
 import { can, getUserRoleInRoom } from '../services/permissions.js';
@@ -6,6 +8,19 @@ import logger from '../utils/logger.js';
 const RATE_LIMIT_WINDOW_MS = 10 * 1000; // 10 seconds
 const MAX_MESSAGES_PER_WINDOW = 10;
 const MAX_MESSAGE_LENGTH = 2000;
+
+const ALLOWED_REACTIONS = ['👍', '❤️', '🎉', '🚀', '💡'];
+
+const chatSendSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+  text: z.string(),
+});
+
+const chatReactSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+  messageId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid message ID'),
+  emoji: z.enum(ALLOWED_REACTIONS),
+});
 
 // Track message timestamps per user: userId -> Array<number>
 const userMessageTimes = new Map();
@@ -62,14 +77,14 @@ export function registerChatHandlers(io, socket) {
 
   socket.on('chat:send', async (payload, callback) => {
     try {
-      const { roomId, text } = payload || {};
-
-      if (!roomId) {
-        const error = { code: 'INVALID_PAYLOAD', message: 'Room ID is required' };
+      const parsed = chatSendSchema.safeParse(payload || {});
+      if (!parsed.success) {
+        const error = { code: 'INVALID_PAYLOAD', message: 'Valid Room ID and text are required' };
         socket.emit('room:error', error);
         if (typeof callback === 'function') callback({ ok: false, error });
         return;
       }
+      const { roomId, text } = parsed.data;
 
       if (typeof text !== 'string' || text.trim().length === 0) {
         const error = { code: 'INVALID_MESSAGE', message: 'Message cannot be empty' };
@@ -133,6 +148,7 @@ export function registerChatHandlers(io, socket) {
         color: user.color || '#38bdf8',
         type: 'user',
         text: savedMessage.text,
+        reactions: [],
         createdAt: savedMessage.createdAt.toISOString(),
       };
 
@@ -146,6 +162,78 @@ export function registerChatHandlers(io, socket) {
       const error = { code: 'SERVER_ERROR', message: 'Failed to send message' };
       socket.emit('room:error', error);
       if (typeof callback === 'function') callback({ ok: false, error });
+    }
+  });
+
+  socket.on('chat:react', async (payload, callback) => {
+    try {
+      const parsed = chatReactSchema.safeParse(payload || {});
+      if (!parsed.success) {
+        const error = { code: 'INVALID_PAYLOAD', message: 'Valid roomId, messageId, and emoji are required' };
+        if (typeof callback === 'function') callback({ ok: false, error });
+        return;
+      }
+      const { roomId, messageId, emoji } = parsed.data;
+
+      const room = await Room.findById(roomId);
+      if (!room) {
+        const error = { code: 'ROOM_NOT_FOUND', message: 'Room not found' };
+        if (typeof callback === 'function') callback({ ok: false, error });
+        return;
+      }
+
+      const role = getUserRoleInRoom(room, user.id);
+      if (!can(role, 'chat')) {
+        const error = { code: 'FORBIDDEN', message: 'You do not have permission to react in this room' };
+        if (typeof callback === 'function') callback({ ok: false, error });
+        return;
+      }
+
+      const message = await Message.findOne({ _id: messageId, roomId: room._id });
+      if (!message) {
+        const error = { code: 'MESSAGE_NOT_FOUND', message: 'Message not found' };
+        if (typeof callback === 'function') callback({ ok: false, error });
+        return;
+      }
+
+      const reactions = Array.isArray(message.reactions) ? [...message.reactions] : [];
+      const idx = reactions.findIndex((r) => r.emoji === emoji);
+      if (idx === -1) {
+        reactions.push({ emoji, userIds: [user.id] });
+      } else {
+        const existingUserIds = (reactions[idx].userIds || []).map((id) => id.toString());
+        if (existingUserIds.includes(user.id)) {
+          const nextIds = existingUserIds.filter((id) => id !== user.id);
+          if (nextIds.length === 0) {
+            reactions.splice(idx, 1);
+          } else {
+            reactions[idx].userIds = nextIds;
+          }
+        } else {
+          reactions[idx].userIds = [...existingUserIds, user.id];
+        }
+      }
+
+      message.reactions = reactions;
+      await message.save();
+
+      const formattedReactions = (message.reactions || []).map((r) => ({
+        emoji: r.emoji,
+        userIds: (r.userIds || []).map((uid) => uid.toString()),
+      }));
+
+      io.to(`room:${roomId}`).emit('chat:reaction', {
+        roomId,
+        messageId,
+        reactions: formattedReactions,
+      });
+
+      if (typeof callback === 'function') {
+        callback({ ok: true, reactions: formattedReactions });
+      }
+    } catch (err) {
+      logger.error({ err }, 'Error in chat:react');
+      if (typeof callback === 'function') callback({ ok: false, error: { code: 'SERVER_ERROR', message: 'Failed to react' } });
     }
   });
 }

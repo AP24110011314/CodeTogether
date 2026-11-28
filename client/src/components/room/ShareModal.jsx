@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useRoomStore } from '../../store/roomStore.js';
 import { regenerateInviteApi } from '../../api/rooms.js';
-import { Share2, Copy, Check, RotateCcw, X, Lock, Eye, Edit3 } from 'lucide-react';
+import { toast } from '../../store/toastStore.js';
+import { Copy, Check, RotateCcw, X, Eye, Edit3 } from 'lucide-react';
 
 export function ShareModal({ isOpen, onClose }) {
   const { room, role, setRoom } = useRoomStore();
@@ -34,8 +35,9 @@ export function ShareModal({ isOpen, onClose }) {
     try {
       const data = await regenerateInviteApi(room.id);
       setRoom({ ...room, inviteToken: data.inviteToken, viewToken: data.viewToken }, role);
+      toast.success('Invite links regenerated');
     } catch (err) {
-      alert('Failed to regenerate invite tokens');
+      toast.error(err.response?.data?.error?.message || 'Failed to regenerate invite tokens');
     } finally {
       setIsRegenerating(false);
     }

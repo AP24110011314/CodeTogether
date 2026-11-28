@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRoomStore } from '../../store/roomStore.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { getSocket } from '../../lib/socket.js';
 import { getRoomMessagesApi } from '../../api/messages.js';
 import { Send, MessageSquare, AlertCircle, Loader2 } from 'lucide-react';
+
+const QUICK_EMOJIS = ['👍', '❤️', '🎉', '🚀', '💡'];
 
 export function ChatPanel() {
   const { room, messages, prependMessages, hasMoreMessages, setHasMoreMessages } =
@@ -13,6 +15,7 @@ export function ChatPanel() {
   const [inputText, setInputText] = useState('');
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [pickerMsgId, setPickerMsgId] = useState(null);
 
   const listContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
@@ -96,6 +99,14 @@ export function ChatPanel() {
     );
   };
 
+  const handleReact = (messageId, emoji) => {
+    if (!room?.id) return;
+    const socket = getSocket();
+    if (!socket || !socket.connected) return;
+    setPickerMsgId(null);
+    socket.emit('chat:react', { roomId: room.id, messageId, emoji });
+  };
+
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -147,6 +158,7 @@ export function ChatPanel() {
             }
 
             const isYou = msg.userId === currentUser?.id;
+            const senderName = msg.name || msg.userName || 'Member';
 
             return (
               <div
@@ -163,7 +175,7 @@ export function ChatPanel() {
                       backgroundColor: msg.color || 'var(--primary)',
                     }}
                   >
-                    {msg.userName ? msg.userName[0].toUpperCase() : 'U'}
+                    {senderName[0].toUpperCase()}
                   </div>
                 )}
 
@@ -174,7 +186,7 @@ export function ChatPanel() {
                   }}
                 >
                   <div style={styles.metaRow}>
-                    <span style={styles.senderName}>{isYou ? 'You' : msg.userName}</span>
+                    <span style={styles.senderName}>{isYou ? 'You' : senderName}</span>
                     <span style={styles.messageTime}>{formatTime(msg.createdAt)}</span>
                   </div>
 
@@ -185,6 +197,54 @@ export function ChatPanel() {
                     }}
                   >
                     {msg.text}
+                  </div>
+
+                  {/* Emoji Reactions & Quick Picker */}
+                  <div style={styles.reactionRow}>
+                    {(msg.reactions || []).map((r) => {
+                      const reacted = (r.userIds || []).includes(currentUser?.id);
+                      return (
+                        <button
+                          key={r.emoji}
+                          type="button"
+                          onClick={() => handleReact(msg.id, r.emoji)}
+                          style={{
+                            ...styles.reactionPill,
+                            borderColor: reacted ? 'var(--primary)' : 'var(--glass-border-subtle)',
+                            backgroundColor: reacted ? 'rgba(var(--primary-rgb), 0.16)' : 'var(--glass-bg-subtle)',
+                          }}
+                          title={`Toggle ${r.emoji}`}
+                        >
+                          <span>{r.emoji}</span>
+                          <span>{r.userIds?.length || 0}</span>
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => setPickerMsgId(pickerMsgId === msg.id ? null : msg.id)}
+                      style={styles.addReactBtn}
+                      title="React with emoji"
+                      aria-label="Add reaction"
+                    >
+                      +
+                    </button>
+
+                    {pickerMsgId === msg.id && (
+                      <div className="glass-strong" style={styles.emojiPicker}>
+                        {QUICK_EMOJIS.map((em) => (
+                          <button
+                            key={em}
+                            type="button"
+                            onClick={() => handleReact(msg.id, em)}
+                            style={styles.emojiPickBtn}
+                          >
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -399,5 +459,49 @@ const styles = {
     padding: 0,
     borderRadius: 'var(--radius-md)',
     flexShrink: 0,
+  },
+  reactionRow: {
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '4px',
+    marginTop: '2px',
+    position: 'relative',
+  },
+  reactionPill: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '3px',
+    padding: '2px 6px',
+    fontSize: '0.6875rem',
+    borderRadius: 'var(--radius-full)',
+    border: '1px solid var(--glass-border-subtle)',
+    color: 'var(--text-primary)',
+    cursor: 'pointer',
+  },
+  addReactBtn: {
+    padding: '1px 6px',
+    fontSize: '0.6875rem',
+    borderRadius: 'var(--radius-full)',
+    border: '1px solid var(--glass-border-subtle)',
+    background: 'transparent',
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+  },
+  emojiPicker: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '2px',
+    padding: '3px 6px',
+    borderRadius: 'var(--radius-full)',
+    boxShadow: 'var(--glass-shadow-lg)',
+  },
+  emojiPickBtn: {
+    background: 'none',
+    border: 'none',
+    cursor: 'pointer',
+    fontSize: '0.875rem',
+    padding: '2px 4px',
+    borderRadius: '4px',
   },
 };

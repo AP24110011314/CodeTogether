@@ -13,15 +13,43 @@ Your goals:
 7. Maintain a warm, encouraging, and collaborative tone at all times.`;
 
 let genAiClient = null;
+let cachedApiKey = null;
+
+function getApiKey() {
+  return (env.GEMINI_API_KEY || '').trim();
+}
 
 function getClient() {
-  if (!env.GEMINI_API_KEY) {
+  const apiKey = getApiKey();
+  if (!apiKey) {
     return null;
   }
-  if (!genAiClient) {
-    genAiClient = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
+  if (!genAiClient || cachedApiKey !== apiKey) {
+    genAiClient = new GoogleGenAI({ apiKey });
+    cachedApiKey = apiKey;
   }
   return genAiClient;
+}
+
+const FALLBACK_FLASH_MODELS = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+const MODEL_TIMEOUT_MS = 7000;
+const COOLDOWN_MS = 5 * 60 * 1000;
+const modelCooldowns = new Map();
+
+function getOrderedCandidateModels(primaryModel) {
+  const now = Date.now();
+  const unique = [primaryModel, ...FALLBACK_FLASH_MODELS.filter((m) => m !== primaryModel)];
+  const healthy = [];
+  const cooling = [];
+  for (const model of unique) {
+    const until = modelCooldowns.get(model) || 0;
+    if (until > now) {
+      cooling.push(model);
+    } else {
+      healthy.push(model);
+    }
+  }
+  return [...healthy, ...cooling];
 }
 
 /**
@@ -34,7 +62,8 @@ function getClient() {
  * @returns {Promise<{ reply: string, model: string }>}
  */
 export async function generateTutorReply({ message, history = [], context = {} }) {
-  if (!env.GEMINI_API_KEY) {
+  const apiKey = getApiKey();
+  if (!apiKey) {
     const error = new Error('AI Tutor is not configured. GEMINI_API_KEY is missing on the server.');
     error.code = 'AI_NOT_CONFIGURED';
     error.status = 503;
@@ -42,7 +71,8 @@ export async function generateTutorReply({ message, history = [], context = {} }
   }
 
   const ai = getClient();
-  const modelName = env.GEMINI_MODEL || 'gemini-3.5-flash';
+  const primaryModel = (env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  const candidateModels = getOrderedCandidateModels(primaryModel);
 
   // Construct contents with history
   const contents = [];
@@ -83,64 +113,102 @@ export async function generateTutorReply({ message, history = [], context = {} }
     parts: [{ text: userPrompt }],
   });
 
-  try {
-    const response = await ai.models.generateContent({
-      model: modelName,
-      contents,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        temperature: 0.7,
-      },
-    });
+  let lastErr = null;
+  let lastModel = primaryModel;
 
-    const reply = response.text || 'I have analyzed your code. How can I guide you further?';
-    return {
-      reply,
-      model: modelName,
-    };
-  } catch (err) {
-    const status = err.status || err.statusCode || 500;
-    const errMsg = String(err.message || '');
-
-    logger.error(
-      {
-        status,
+  for (const modelName of candidateModels) {
+    lastModel = modelName;
+    const attemptController = new AbortController();
+    const attemptTimer = setTimeout(() => attemptController.abort(), MODEL_TIMEOUT_MS);
+    try {
+      const response = await ai.models.generateContent({
         model: modelName,
-        error: errMsg.replace(env.GEMINI_API_KEY, '[REDACTED]'),
-      },
-      'Gemini AI Tutor generation error'
-    );
+        contents,
+        config: {
+          systemInstruction: SYSTEM_INSTRUCTION,
+          temperature: 0.7,
+          abortSignal: attemptController.signal,
+        },
+      });
 
-    let userFacingMessage = 'The AI Tutor encountered an unexpected issue. Please try again.';
-    let errorCode = 'AI_ERROR';
-    let httpStatus = 500;
+      const reply = response.text || 'I have analyzed your code. How can I guide you further?';
+      modelCooldowns.delete(modelName);
+      return {
+        reply,
+        model: modelName,
+      };
+    } catch (err) {
+      lastErr = err;
+      const status = err.status || err.statusCode || 500;
+      const errMsg = String(err.message || '');
+      const isTimeoutOrAbort = err.name === 'AbortError' || errMsg.toLowerCase().includes('abort') || errMsg.toLowerCase().includes('timeout');
+      const isRetryableModelIssue =
+        isTimeoutOrAbort ||
+        status === 503 ||
+        status === 504 ||
+        status === 404 ||
+        errMsg.includes('UNAVAILABLE') ||
+        errMsg.includes('DEADLINE_EXCEEDED') ||
+        errMsg.includes('high demand') ||
+        errMsg.includes('NOT_FOUND') ||
+        errMsg.includes('no longer available');
 
-    if (status === 429 || errMsg.includes('quota') || errMsg.includes('RESOURCE_EXHAUSTED')) {
-      userFacingMessage = 'AI Tutor rate limit or quota exceeded. Please wait a moment before asking again.';
-      errorCode = 'AI_RATE_LIMIT';
-      httpStatus = 429;
-    } else if (status === 404 || errMsg.includes('NOT_FOUND') || errMsg.includes('no longer available')) {
-      userFacingMessage = `The configured AI model (${modelName}) is unavailable. Please check GEMINI_MODEL in server .env.`;
-      errorCode = 'AI_MODEL_NOT_FOUND';
-      httpStatus = 503;
-    } else if (status === 503 || errMsg.includes('high demand') || errMsg.includes('UNAVAILABLE')) {
-      userFacingMessage = 'The AI Tutor is currently experiencing high demand. Please try again in a few moments.';
-      errorCode = 'AI_SERVICE_UNAVAILABLE';
-      httpStatus = 503;
-    } else if (errMsg.includes('SAFETY') || errMsg.includes('blocked')) {
-      userFacingMessage = 'Your request or the response was flagged by safety guidelines. Please rephrase your question.';
-      errorCode = 'AI_SAFETY_BLOCKED';
-      httpStatus = 400;
-    } else if (status === 401 || status === 403 || errMsg.includes('API_KEY_INVALID')) {
-      userFacingMessage = 'Invalid Gemini API key or API not enabled in Google AI Studio.';
-      errorCode = 'AI_AUTH_ERROR';
-      httpStatus = 500;
+      if (!isRetryableModelIssue) {
+        break;
+      }
+
+      modelCooldowns.set(modelName, Date.now() + COOLDOWN_MS);
+      logger.warn(
+        { status, model: modelName, timedOut: isTimeoutOrAbort },
+        'Gemini model unavailable or timed out, trying fallback model'
+      );
+    } finally {
+      clearTimeout(attemptTimer);
     }
-
-    const wrappedError = new Error(userFacingMessage);
-    wrappedError.code = errorCode;
-    wrappedError.status = httpStatus;
-    throw wrappedError;
   }
+
+  const err = lastErr || new Error('Gemini generation failed');
+  const status = err.status || err.statusCode || 500;
+  const errMsg = String(err.message || '');
+
+  logger.error(
+    {
+      status,
+      model: lastModel,
+      error: errMsg.replace(apiKey, '[REDACTED]'),
+    },
+    'Gemini AI Tutor generation error'
+  );
+
+  let userFacingMessage = 'The AI Tutor encountered an unexpected issue. Please try again.';
+  let errorCode = 'AI_ERROR';
+  let httpStatus = 500;
+
+  if (status === 429 || errMsg.includes('quota') || errMsg.includes('RESOURCE_EXHAUSTED')) {
+    userFacingMessage = 'AI Tutor rate limit or quota exceeded. Please wait a moment before asking again.';
+    errorCode = 'AI_RATE_LIMIT';
+    httpStatus = 429;
+  } else if (status === 404 || errMsg.includes('NOT_FOUND') || errMsg.includes('no longer available')) {
+    userFacingMessage = `The configured AI model (${lastModel}) is unavailable. Please check GEMINI_MODEL in server .env.`;
+    errorCode = 'AI_MODEL_NOT_FOUND';
+    httpStatus = 503;
+  } else if (status === 503 || errMsg.includes('high demand') || errMsg.includes('UNAVAILABLE')) {
+    userFacingMessage = 'The AI Tutor is currently experiencing high demand. Please try again in a few moments.';
+    errorCode = 'AI_SERVICE_UNAVAILABLE';
+    httpStatus = 503;
+  } else if (errMsg.includes('SAFETY') || errMsg.includes('blocked')) {
+    userFacingMessage = 'Your request or the response was flagged by safety guidelines. Please rephrase your question.';
+    errorCode = 'AI_SAFETY_BLOCKED';
+    httpStatus = 400;
+  } else if (status === 401 || status === 403 || errMsg.includes('API_KEY_INVALID')) {
+    userFacingMessage = 'Invalid Gemini API key or API not enabled in Google AI Studio.';
+    errorCode = 'AI_AUTH_ERROR';
+    httpStatus = 500;
+  }
+
+  const wrappedError = new Error(userFacingMessage);
+  wrappedError.code = errorCode;
+  wrappedError.status = httpStatus;
+  throw wrappedError;
 }
 

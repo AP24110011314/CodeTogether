@@ -1,10 +1,10 @@
-import React from 'react';
 import { createBrowserRouter } from 'react-router-dom';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import Dashboard from './pages/Dashboard.jsx';
 import Room from './pages/Room.jsx';
 import Snippets from './pages/Snippets.jsx';
+import PublicSnippet from './pages/PublicSnippet.jsx';
 import NotFound from './pages/NotFound.jsx';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.jsx';
 
@@ -40,6 +40,10 @@ export const router = createBrowserRouter([
         <Room />
       </ProtectedRoute>
     ),
+  },
+  {
+    path: '/s/:shareToken',
+    element: <PublicSnippet />,
   },
   {
     path: '*',

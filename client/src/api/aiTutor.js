@@ -10,11 +10,15 @@ import { http } from './http.js';
  * @returns {Promise<{ reply: string, model: string }>}
  */
 export async function askAiTutorApi({ message, history, context }) {
-  const response = await http.post('/ai-tutor/chat', {
-    message,
-    history,
-    context,
-  });
+  const response = await http.post(
+    '/ai-tutor/chat',
+    {
+      message,
+      history,
+      context,
+    },
+    { timeout: 60000 }
+  );
   return response.data;
 }
 

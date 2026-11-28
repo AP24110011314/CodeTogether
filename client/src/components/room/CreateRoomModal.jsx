@@ -1,13 +1,14 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { SUPPORTED_LANGUAGES } from '../editor/LanguageSelect.jsx';
 import { useRoomStore } from '../../store/roomStore.js';
-import { X, PlusCircle, Globe, Lock, Loader2, Sparkles } from 'lucide-react';
+import { X, PlusCircle, Globe, Lock, Loader2 } from 'lucide-react';
 
 export function CreateRoomModal({ isOpen, onClose, onCreated }) {
   const [name, setName] = useState('');
   const [language, setLanguage] = useState('javascript');
   const [visibility, setVisibility] = useState('public');
   const [defaultRole, setDefaultRole] = useState('editor');
+  const [useTemplate, setUseTemplate] = useState(true);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -31,6 +32,7 @@ export function CreateRoomModal({ isOpen, onClose, onCreated }) {
         language,
         visibility,
         defaultRole,
+        useTemplate,
       });
       setName('');
       onCreated(data.room);
@@ -153,6 +155,16 @@ export function CreateRoomModal({ isOpen, onClose, onCreated }) {
               </option>
             </select>
           </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.8125rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={useTemplate}
+              onChange={(e) => setUseTemplate(e.target.checked)}
+              style={{ accentColor: 'var(--primary)', cursor: 'pointer' }}
+            />
+            <span>Include language starter template</span>
+          </label>
 
           <div style={styles.actions}>
             <button type="button" onClick={onClose} className="btn btn-secondary">

@@ -206,6 +206,25 @@ describe('Phase 9 — Room Management and Sharing', () => {
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('INVALID_OPERATION');
     });
+
+    it('broadcasts room:updated over socket when owner updates room settings', async () => {
+      const clientEditor = await connectClient(tokenEditor);
+      await new Promise((resolve) => clientEditor.emit('room:join', { slug: testRoom.slug }, resolve));
+
+      const updatedPromise = new Promise((resolve) => {
+        clientEditor.on('room:updated', resolve);
+      });
+
+      const res = await request(app)
+        .patch(`/api/rooms/${testRoom.id}`)
+        .set('Authorization', `Bearer ${tokenOwner}`)
+        .send({ name: 'Live Renamed Room', visibility: 'public' });
+
+      expect(res.status).toBe(200);
+      const evt = await updatedPromise;
+      expect(evt.room.name).toBe('Live Renamed Room');
+      expect(evt.room.visibility).toBe('public');
+    });
   });
 
   describe('2. Kicking & Leaving Members', () => {

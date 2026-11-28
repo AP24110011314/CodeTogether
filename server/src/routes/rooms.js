@@ -13,6 +13,11 @@ import {
 } from '../controllers/rooms.js';
 import { getRoomMessages } from '../controllers/messages.js';
 import { getRoomRuns } from '../controllers/runs.js';
+import {
+  getRoomSnapshots,
+  createRoomSnapshot,
+  restoreRoomSnapshot,
+} from '../controllers/snapshots.js';
 import { authenticate } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
 
@@ -26,6 +31,12 @@ const createRoomSchema = z.object({
   language: z.string().trim().default('javascript'),
   visibility: z.enum(['public', 'private']).default('public'),
   defaultRole: z.enum(['editor', 'viewer']).default('editor'),
+  initialCode: z.string().max(102400, 'Initial code exceeds 100 KB limit').optional(),
+  useTemplate: z.boolean().optional().default(false),
+});
+
+const createSnapshotSchema = z.object({
+  label: z.string().trim().min(1, 'Snapshot label is required').max(80, 'Label too long'),
 });
 
 const updateRoomSchema = z.object({
@@ -50,6 +61,9 @@ router.get('/', getRooms);
 router.post('/join', validate(joinRoomSchema), joinRoom);
 router.get('/:id/messages', getRoomMessages);
 router.get('/:id/runs', getRoomRuns);
+router.get('/:id/snapshots', getRoomSnapshots);
+router.post('/:id/snapshots', validate(createSnapshotSchema), createRoomSnapshot);
+router.post('/:id/snapshots/:snapshotId/restore', restoreRoomSnapshot);
 router.get('/:slug', getRoomBySlug);
 router.patch('/:id', validate(updateRoomSchema), updateRoom);
 router.delete('/:id', deleteRoom);

@@ -38,7 +38,7 @@ export class ErrorBoundary extends React.Component {
             </div>
             <h1 style={styles.title}>Something went wrong</h1>
             <p style={styles.message}>
-              An unexpected interface error occurred. Don't worry, your collaborative documents and code are persisted on the server.
+              An unexpected interface error occurred. Don&apos;t worry, your collaborative documents and code are persisted on the server.
             </p>
             {this.state.error?.message && (
               <pre style={styles.errorText}>
@@ -66,7 +66,7 @@ export class ErrorBoundary extends React.Component {
 
 const styles = {
   container: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore.js';
 import { ThemeToggle } from '../components/common/ThemeToggle.jsx';
@@ -121,10 +121,10 @@ export default function Register() {
             </div>
             <pre style={styles.macCodeBody}>
               <code>
-                <span style={{ color: '#93C5FD' }}>// Instant room sharing</span>{'\n'}
+                <span style={{ color: '#93C5FD' }}>{'// Instant room sharing'}</span>{'\n'}
                 <span style={{ color: '#F472B6' }}>interface</span> <span style={{ color: '#6EE7B7' }}>Developer</span> {'{'}{'\n'}
                 {'  '}<span style={{ color: '#FBBF24' }}>name</span>: <span style={{ color: '#38BDF8' }}>string</span>;{'\n'}
-                {'  '}<span style={{ color: '#FBBF24' }}>role</span>: <span style={{ color: '#38BDF8' }}>'owner' | 'editor' | 'viewer'</span>;{'\n'}
+                {'  '}<span style={{ color: '#FBBF24' }}>role</span>: <span style={{ color: '#38BDF8' }}>&apos;owner&apos; | &apos;editor&apos; | &apos;viewer&apos;</span>;{'\n'}
                 {'}'}{'\n'}
                 <span style={{ color: '#F472B6' }}>const</span> <span style={{ color: '#FBBF24' }}>member</span> = <span style={{ color: '#6EE7B7' }}>createMember</span>(you);
               </code>
@@ -306,7 +306,7 @@ export default function Register() {
 
 const styles = {
   pageWrapper: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -316,7 +316,7 @@ const styles = {
     width: '100%',
     maxWidth: '1020px',
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))',
     overflow: 'hidden',
   },
   brandPanel: {

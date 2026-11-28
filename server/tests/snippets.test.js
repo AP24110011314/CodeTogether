@@ -337,5 +337,14 @@ describe('Phase 7 — Saved Snippets CRUD & IDOR Security', () => {
         .set('Authorization', `Bearer ${tokenB}`);
       expect(userBDirect.status).toBe(403);
     });
+
+    it('returns 400 INVALID_ID for malformed snippet IDs instead of 500', async () => {
+      const res = await request(app)
+        .get('/api/snippets/bad-snippet-id')
+        .set('Authorization', `Bearer ${tokenA}`);
+
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_ID');
+    });
   });
 });

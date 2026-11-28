@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { Copy, Download, Check, Wand2, ShieldCheck, Activity } from 'lucide-react';
+import { useState } from 'react';
+import { Copy, Download, Check, Wand2 } from 'lucide-react';
 import { toast } from '../../store/toastStore.js';
+import { useRoomStore } from '../../store/roomStore.js';
 
 export function StatusBar({ language = 'javascript', getEditorInstance }) {
   const [copied, setCopied] = useState(false);
+  const connectionStatus = useRoomStore((state) => state.connectionStatus);
 
   const getExtension = (lang) => {
     switch (lang) {
@@ -13,9 +15,7 @@ export function StatusBar({ language = 'javascript', getEditorInstance }) {
       case 'c': return 'c';
       case 'java': return 'java';
       case 'go': return 'go';
-      case 'html': return 'html';
-      case 'css': return 'css';
-      case 'json': return 'json';
+      case 'sql': return 'sql';
       default: return 'js';
     }
   };
@@ -55,9 +55,35 @@ export function StatusBar({ language = 'javascript', getEditorInstance }) {
   return (
     <footer className="glass-subtle" style={styles.statusBar}>
       <div style={styles.statusLeft}>
-        <div style={styles.syncIndicator}>
-          <span style={styles.syncDot} />
-          <span>CRDT Synced</span>
+        <div
+          style={{
+            ...styles.syncIndicator,
+            color:
+              connectionStatus === 'connected'
+                ? 'var(--success)'
+                : connectionStatus === 'connecting'
+                ? 'var(--warning)'
+                : 'var(--danger)',
+          }}
+        >
+          <span
+            style={{
+              ...styles.syncDot,
+              backgroundColor:
+                connectionStatus === 'connected'
+                  ? 'var(--success)'
+                  : connectionStatus === 'connecting'
+                  ? 'var(--warning)'
+                  : 'var(--danger)',
+            }}
+          />
+          <span>
+            {connectionStatus === 'connected'
+              ? 'CRDT Synced'
+              : connectionStatus === 'connecting'
+              ? 'Syncing...'
+              : 'Offline'}
+          </span>
         </div>
         <span style={styles.divider} className="desktop-only">•</span>
         <span style={styles.infoItem} className="desktop-only">UTF-8</span>

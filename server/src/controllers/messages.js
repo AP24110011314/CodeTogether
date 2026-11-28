@@ -55,6 +55,10 @@ export async function getRoomMessages(req, res, next) {
       color: m.userId?.avatarColor || '#64748b',
       type: m.type,
       text: m.text,
+      reactions: (m.reactions || []).map((r) => ({
+        emoji: r.emoji,
+        userIds: (r.userIds || []).map((uid) => uid.toString()),
+      })),
       createdAt: m.createdAt.toISOString(),
     }));
 

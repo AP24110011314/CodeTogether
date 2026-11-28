@@ -1,5 +1,19 @@
 import { execSync } from 'child_process';
+import { existsSync } from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import logger from '../../utils/logger.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const LOCAL_TSX_BIN = path.resolve(__dirname, '../../../node_modules/.bin/tsx');
+const SQL_RUNNER_PATH = path.resolve(__dirname, './sqlRunner.py');
+
+function getTsxCommand() {
+  if (existsSync(LOCAL_TSX_BIN)) {
+    return LOCAL_TSX_BIN;
+  }
+  return 'tsx';
+}
 
 export const LANGUAGES = {
   javascript: {
@@ -17,8 +31,8 @@ export const LANGUAGES = {
   typescript: {
     name: 'TypeScript',
     file: 'main.ts',
-    run: ['npx', '--no-install', 'tsx', 'main.ts'],
-    probe: ['node', 'npx'],
+    run: [getTsxCommand(), 'main.ts'],
+    probe: ['node', getTsxCommand()],
   },
   c: {
     name: 'C (GCC)',
@@ -47,11 +61,20 @@ export const LANGUAGES = {
     run: ['go', 'run', 'main.go'],
     probe: ['go'],
   },
+  sql: {
+    name: 'SQL (SQLite)',
+    file: 'main.sql',
+    run: ['python3', SQL_RUNNER_PATH, 'main.sql'],
+    probe: ['python3'],
+  },
 };
 
 let availableLanguagesCache = null;
 
 export function checkBinaryAvailable(binary) {
+  if (path.isAbsolute(binary)) {
+    return existsSync(binary);
+  }
   try {
     execSync(`which ${binary}`, { stdio: 'ignore' });
     return true;

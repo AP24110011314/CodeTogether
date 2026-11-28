@@ -6,6 +6,8 @@ import {
   getSnippetById,
   updateSnippet,
   deleteSnippet,
+  toggleSnippetShare,
+  getPublicSnippetByToken,
 } from '../controllers/snippets.js';
 import { authenticate } from '../middleware/auth.js';
 import { validate } from '../middleware/validate.js';
@@ -13,7 +15,10 @@ import { snippetLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
 
-// All snippet routes require authentication
+// Public read-only shared snippet endpoint (must be before authenticate middleware & /:id)
+router.get('/public/:shareToken', getPublicSnippetByToken);
+
+// All remaining snippet routes require authentication
 router.use(authenticate);
 
 const createSnippetSchema = z.object({
@@ -38,10 +43,15 @@ const updateSnippetSchema = z.object({
   tags: z.array(z.string().trim()).max(10).optional(),
 });
 
+const shareSnippetSchema = z.object({
+  isPublic: z.boolean(),
+});
+
 router.post('/', snippetLimiter, validate(createSnippetSchema), createSnippet);
 router.get('/', getSnippets);
 router.get('/:id', getSnippetById);
 router.patch('/:id', validate(updateSnippetSchema), updateSnippet);
+router.post('/:id/share', validate(shareSnippetSchema), toggleSnippetShare);
 router.delete('/:id', deleteSnippet);
 
 export default router;

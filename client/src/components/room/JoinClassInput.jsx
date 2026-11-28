@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Link2, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { parseClassLinkOrCode, joinInputSchema } from '../../lib/linkParser.js';

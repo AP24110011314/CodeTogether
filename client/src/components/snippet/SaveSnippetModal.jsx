@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { createSnippetApi } from '../../api/snippets.js';
+import { SUPPORTED_LANGUAGES } from '../editor/LanguageSelect.jsx';
 import { BookmarkPlus, X, Loader2 } from 'lucide-react';
 
 export function SaveSnippetModal({
@@ -116,16 +117,11 @@ export function SaveSnippetModal({
               onChange={(e) => setLanguage(e.target.value)}
               className="input-glass"
             >
-              <option value="javascript">JavaScript</option>
-              <option value="typescript">TypeScript</option>
-              <option value="python">Python</option>
-              <option value="java">Java</option>
-              <option value="cpp">C++</option>
-              <option value="c">C</option>
-              <option value="go">Go</option>
-              <option value="html">HTML</option>
-              <option value="css">CSS</option>
-              <option value="json">JSON</option>
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.id} value={lang.id}>
+                  {lang.label}
+                </option>
+              ))}
             </select>
           </div>
 

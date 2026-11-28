@@ -1,8 +1,10 @@
 import mongoose from 'mongoose';
+import * as Y from 'yjs';
 import { Room } from '../models/Room.js';
 import { Document } from '../models/Document.js';
 import { User } from '../models/User.js';
 import { generateSlug, generateToken } from '../utils/slug.js';
+import { getStarterTemplate } from '../utils/templates.js';
 import { getUserRoleInRoom } from '../services/permissions.js';
 import { getRoomOnlineMembers } from '../sockets/roomHandlers.js';
 import { broadcastSystemMessage } from '../sockets/chatHandlers.js';
@@ -11,7 +13,14 @@ import { yjsManager } from '../services/yjsManager.js';
 
 export async function createRoom(req, res, next) {
   try {
-    const { name, language = 'javascript', visibility = 'public', defaultRole = 'editor' } = req.body;
+    const {
+      name,
+      language = 'javascript',
+      visibility = 'public',
+      defaultRole = 'editor',
+      initialCode,
+      useTemplate = false,
+    } = req.body;
     const userId = req.user.id;
 
     let slug = generateSlug();
@@ -43,10 +52,25 @@ export async function createRoom(req, res, next) {
 
     await room.save();
 
+    const starterText =
+      typeof initialCode === 'string' && initialCode.length > 0
+        ? initialCode
+        : useTemplate
+        ? getStarterTemplate(language)
+        : '';
+
+    let yjsState = Buffer.alloc(0);
+    if (starterText.length > 0) {
+      const ydoc = new Y.Doc();
+      ydoc.getText('monaco').insert(0, starterText);
+      yjsState = Buffer.from(Y.encodeStateAsUpdate(ydoc));
+      ydoc.destroy();
+    }
+
     // Initialize document for room
     await Document.create({
       roomId: room._id,
-      yjsState: Buffer.alloc(0),
+      yjsState,
     });
 
     return res.status(201).json({
@@ -173,6 +197,19 @@ export async function updateRoom(req, res, next) {
 
     await room.save();
 
+    const io = req.app.get('io');
+    if (io) {
+      io.to(`room:${id}`).emit('room:updated', {
+        room: {
+          id: room._id.toString(),
+          name: room.name,
+          language: room.language,
+          visibility: room.visibility,
+          defaultRole: room.defaultRole,
+        },
+      });
+    }
+
     return res.status(200).json({ room });
   } catch (error) {
     next(error);
@@ -203,13 +240,16 @@ export async function deleteRoom(req, res, next) {
       });
     }
 
-    // Cascade delete Document and future models (Messages, Runs)
+    // Cascade delete Document and associated room models (Messages, Runs, Snapshots)
     await Document.deleteOne({ roomId: room._id });
     if (mongoose.models.Message) {
       await mongoose.models.Message.deleteMany({ roomId: room._id });
     }
     if (mongoose.models.ExecutionRun) {
       await mongoose.models.ExecutionRun.deleteMany({ roomId: room._id });
+    }
+    if (mongoose.models.Snapshot) {
+      await mongoose.models.Snapshot.deleteMany({ roomId: room._id });
     }
 
     const roomIdStr = room._id.toString();
@@ -294,6 +334,7 @@ export async function joinRoom(req, res, next) {
     }
 
     let role = getUserRoleInRoom(room, userId);
+    const alreadyMember = Boolean(role);
 
     if (room.visibility === 'private') {
       if (!role) {
@@ -326,6 +367,7 @@ export async function joinRoom(req, res, next) {
       ok: true,
       room,
       role,
+      alreadyMember,
     });
   } catch (error) {
     next(error);

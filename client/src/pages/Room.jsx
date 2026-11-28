@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { useRoomStore } from '../store/roomStore.js';
 import { useAuthStore } from '../store/authStore.js';
@@ -12,6 +12,8 @@ import { VoiceLoungeBar } from '../components/room/VoiceLoungeBar.jsx';
 import { ChallengesModal } from '../components/room/ChallengesModal.jsx';
 import { ShareModal } from '../components/room/ShareModal.jsx';
 import { MembersModal } from '../components/room/MembersModal.jsx';
+import { RoomSettingsModal } from '../components/room/RoomSettingsModal.jsx';
+import { SnapshotsModal } from '../components/room/SnapshotsModal.jsx';
 import { SaveSnippetModal } from '../components/snippet/SaveSnippetModal.jsx';
 import { InsertSnippetModal } from '../components/snippet/InsertSnippetModal.jsx';
 import { OutputPanel } from '../components/editor/OutputPanel.jsx';
@@ -29,8 +31,6 @@ import {
   Lock,
   ArrowLeft,
   Loader2,
-  Target,
-  Sparkles,
 } from 'lucide-react';
 
 export default function Room() {
@@ -52,6 +52,7 @@ export default function Room() {
     setMembers,
     setMessages,
     addMessage,
+    updateMessageReactions,
     unreadMessagesCount,
     incrementUnread,
     clearUnread,
@@ -71,18 +72,20 @@ export default function Room() {
 
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isMembersOpen, setIsMembersOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const [isSaveSnippetOpen, setIsSaveSnippetOpen] = useState(false);
   const [isInsertSnippetOpen, setIsInsertSnippetOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isChallengesOpen, setIsChallengesOpen] = useState(false);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
-  const [isSideOpen, setIsSideOpen] = useState(window.innerWidth >= 900);
+  const [isSideOpen, setIsSideOpen] = useState(typeof window !== 'undefined' ? window.innerWidth >= 900 : true);
   const [snippetSourceCode, setSnippetSourceCode] = useState('');
   const [sideTab, setSideTab] = useState('chat'); // 'chat' | 'users' | 'ai'
   const [bottomTab, setBottomTab] = useState('output'); // 'output' | 'stdin' | 'history'
   const [isBottomOpen, setIsBottomOpen] = useState(false);
   const [mobileView, setMobileView] = useState('code'); // 'code' | 'console' | 'chat' | 'ai' | 'users'
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 900 : false);
 
   useEffect(() => {
     if (room?.name) {
@@ -163,7 +166,7 @@ export default function Room() {
     setBottomTab('output');
     setIsBottomOpen(true);
 
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 900) {
       setMobileView('console');
     }
 
@@ -171,12 +174,31 @@ export default function Room() {
       'run:start',
       {
         roomId: room.id,
+        language,
         stdin: stdin || '',
       },
       (ack) => {
         if (!ack?.ok) {
           setActiveRun(null);
-          setRunError(ack?.error?.message || 'Failed to start execution');
+          const errMsg =
+            typeof ack?.error === 'string'
+              ? ack.error
+              : ack?.error?.message || 'Failed to start execution';
+          setRunError(errMsg);
+        }
+      }
+    );
+  };
+
+  const handleStopCode = () => {
+    const socket = getSocket();
+    if (!socket || !socket.connected || !room?.id) return;
+    socket.emit(
+      'run:cancel',
+      { roomId: room.id, runId: activeRun?.runId },
+      (ack) => {
+        if (ack?.ok) {
+          toast.info('Execution stop requested');
         }
       }
     );
@@ -234,9 +256,9 @@ export default function Room() {
   // Responsive auto-collapse under 900px & mobile detection
   useEffect(() => {
     const handleResize = () => {
-      const mobile = window.innerWidth < 768;
+      const mobile = window.innerWidth < 900;
       setIsMobile(mobile);
-      if (window.innerWidth < 900) {
+      if (mobile) {
         setIsSideOpen(false);
       } else {
         setIsSideOpen(true);
@@ -319,6 +341,13 @@ export default function Room() {
       if (sideTabRef.current !== 'chat') {
         incrementUnread();
       }
+      if (msg.type === 'system' && msg.text && (msg.text.includes('joined') || msg.text.includes('restored snapshot'))) {
+        toast.info(msg.text);
+      }
+    });
+
+    socket.on('chat:reaction', ({ messageId, reactions }) => {
+      updateMessageReactions(messageId, reactions);
     });
 
     socket.on('room:members', (updatedMembers) => {
@@ -330,23 +359,45 @@ export default function Room() {
     });
 
     socket.on('room:role-changed', ({ userId, role: newRole }) => {
-      if (userId === user?.id) {
-        setRoom({ ...room }, newRole);
+      const currentRoom = useRoomStore.getState().room;
+      const currentRole = useRoomStore.getState().role;
+      if (currentRoom) {
+        const updatedMembers = (currentRoom.members || []).map((m) => {
+          const mId = m.userId?._id || m.userId?.id || m.userId;
+          return mId?.toString() === userId?.toString() ? { ...m, role: newRole } : m;
+        });
+        const nextRole = userId === user?.id ? newRole : currentRole;
+        setRoom({ ...currentRoom, members: updatedMembers }, nextRole);
+        if (userId === user?.id) {
+          toast.info(`Your role is now ${newRole}`);
+        }
+      }
+    });
+
+    socket.on('room:updated', ({ room: updated }) => {
+      const currentRoom = useRoomStore.getState().room;
+      const currentRole = useRoomStore.getState().role;
+      if (currentRoom && updated) {
+        setRoom({ ...currentRoom, ...updated }, currentRole);
+        if (updated.language) setLanguage(updated.language);
       }
     });
 
     socket.on('room:kicked', () => {
-      alert('You have been removed from this room');
+      toast.error('You have been removed from this room');
       navigate('/');
     });
 
     socket.on('room:deleted', () => {
-      alert('This room has been deleted by the owner');
+      toast.error('This room has been deleted by the owner');
       navigate('/');
     });
 
     socket.on('room:error', (err) => {
       console.warn('Room socket error:', err);
+      if (err?.message) {
+        toast.error(err.message);
+      }
     });
 
     socket.on('run:queued', (payload) => {
@@ -370,14 +421,36 @@ export default function Room() {
       setRunError(null);
     });
 
+    socket.on('run:rejected', (payload) => {
+      const msg = payload?.message || payload?.reason || 'Execution rejected';
+      setActiveRun(null);
+      setRunError(msg);
+      setBottomTab('output');
+      setIsBottomOpen(true);
+      toast.error(msg);
+    });
+
     socket.on('run:result', (payload) => {
-      const result = payload.run;
+      const raw = payload?.run || payload;
+      if (!raw) return;
+      const result = {
+        ...raw,
+        id: raw.id || raw.runId,
+        createdAt: raw.createdAt || new Date().toISOString(),
+      };
       setActiveRun(null);
       setLatestRunResult(result);
       addRun(result);
       setBottomTab('output');
       setIsBottomOpen(true);
-      if (window.innerWidth < 768) {
+      if (result.status === 'success') {
+        toast.success(`Run finished in ${result.durationMs || 0}ms`);
+      } else if (result.status === 'timeout') {
+        toast.warning('Execution timed out');
+      } else if (result.status === 'memory') {
+        toast.error('Execution exceeded memory limit');
+      }
+      if (window.innerWidth < 900) {
         setMobileView('console');
       }
     });
@@ -498,14 +571,20 @@ export default function Room() {
       <Toolbar
         onShareClick={() => setIsShareOpen(true)}
         onMembersClick={() => setIsMembersOpen(true)}
+        onSettingsClick={() => setIsSettingsOpen(true)}
+        onSnapshotsClick={() => setIsSnapshotsOpen(true)}
         onSaveSnippetClick={handleOpenSaveSnippet}
         onInsertSnippetClick={() => setIsInsertSnippetOpen(true)}
         onRunClick={handleRunCode}
+        onStopClick={handleStopCode}
         onShortcutsClick={() => setIsShortcutsOpen(true)}
         onChallengesClick={() => setIsChallengesOpen(true)}
         onToggleAi={() => {
           setSideTab('ai');
           setIsSideOpen(true);
+          if (isMobile) {
+            setMobileView('ai');
+          }
         }}
         onToggleVoice={() => setIsVoiceActive(!isVoiceActive)}
         isVoiceActive={isVoiceActive}
@@ -546,6 +625,7 @@ export default function Room() {
                 bottomTab={bottomTab}
                 setBottomTab={setBottomTab}
                 isMobileFullHeight={isMobile && mobileView === 'console'}
+                onStopClick={handleStopCode}
               />
             )}
           </div>
@@ -607,7 +687,7 @@ export default function Room() {
               <button
                 onClick={() => {
                   setIsSideOpen(false);
-                  if (window.innerWidth < 768) {
+                  if (window.innerWidth < 900) {
                     setMobileView('code');
                   }
                 }}
@@ -633,7 +713,7 @@ export default function Room() {
         )}
 
         {/* Floating Toggle Button when side panel is collapsed on desktop */}
-        {!isSideOpen && window.innerWidth >= 768 && (
+        {!isSideOpen && !isMobile && (
           <button
             onClick={() => setIsSideOpen(true)}
             className="btn btn-primary"
@@ -652,7 +732,7 @@ export default function Room() {
         )}
       </div>
 
-      {/* Mobile Bottom Navigation Bar (< 768px) */}
+      {/* Mobile Bottom Navigation Bar (< 900px) */}
       <MobileBottomNav
         activeView={mobileView}
         setActiveView={(view) => {
@@ -664,6 +744,9 @@ export default function Room() {
             setSideTab('chat');
             setIsSideOpen(true);
             clearUnread();
+          } else if (view === 'users') {
+            setSideTab('users');
+            setIsSideOpen(true);
           } else if (view === 'ai') {
             setSideTab('ai');
             setIsSideOpen(true);
@@ -675,7 +758,9 @@ export default function Room() {
         unreadCount={unreadMessagesCount}
         onlineCount={onlineCount}
         onRunClick={handleRunCode}
+        onStopClick={handleStopCode}
         isRunning={isRunning}
+        isViewer={role === 'viewer'}
       />
 
       {/* Modals */}
@@ -686,6 +771,8 @@ export default function Room() {
       />
       <ShareModal isOpen={isShareOpen} onClose={() => setIsShareOpen(false)} />
       <MembersModal isOpen={isMembersOpen} onClose={() => setIsMembersOpen(false)} />
+      <RoomSettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
+      <SnapshotsModal isOpen={isSnapshotsOpen} onClose={() => setIsSnapshotsOpen(false)} />
       <SaveSnippetModal
         isOpen={isSaveSnippetOpen}
         onClose={() => setIsSaveSnippetOpen(false)}
@@ -707,14 +794,14 @@ export default function Room() {
 
 const styles = {
   container: {
-    height: '100vh',
+    height: '100dvh',
     display: 'flex',
     flexDirection: 'column',
     overflow: 'hidden',
     position: 'relative',
   },
   centerContainer: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

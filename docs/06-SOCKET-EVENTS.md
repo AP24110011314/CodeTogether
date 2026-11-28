@@ -15,6 +15,7 @@ Binary payloads are sent as `ArrayBuffer`/`Uint8Array`. Every handler first call
 | S→C | `room:language` | `{language}` | broadcast |
 | S→C | `room:role-changed` | `{userId, role}` | client updates read-only state |
 | S→C | `room:kicked` | `{roomId}` | then server removes socket from room |
+| S→C | `room:updated` | `{room}` | broadcast when owner updates room settings |
 
 ## Yjs Sync (custom provider)
 | Direction | Event | Payload |
@@ -39,16 +40,18 @@ Provider rules:
 Client awareness local state: `{ user: {id, name, color}, typing: boolean }`. Selection/cursor handled by y-monaco.
 
 ## Chat
-| C→S | `chat:send` | `{roomId, text}` → persisted, then S→C `chat:message` `{id,userId,name,color,text,type,createdAt}` to room |
+| C→S | `chat:send` | `{roomId, text}` → persisted, then S→C `chat:message` `{id,userId,name,color,text,type,reactions,createdAt}` to room |
+| C→S | `chat:react` | `{roomId, messageId, emoji}` → toggles reaction (`👍`,`❤️`,`🎉`,`🚀`,`💡`), S→C `chat:reaction` `{roomId, messageId, reactions}` |
 | C→S | `chat:typing` | optional; use awareness instead |
 
 ## Code Execution
 | Direction | Event | Payload |
 |-----------|-------|---------|
 | C→S | `run:start` | `{roomId, language, stdin}` (editor+; source = server Y.Doc text) |
+| C→S | `run:cancel` | `{roomId, runId?}` (runner or owner cancels active run) |
 | S→C | `run:queued` | `{runId, position, by}` |
 | S→C | `run:started` | `{runId, by}` |
-| S→C | `run:result` | `{runId, status, stdout, stderr, exitCode, durationMs, truncated, by}` |
+| S→C | `run:result` | `{runId, id, language, status, stdout, stderr, exitCode, durationMs, truncated, by, createdAt}` |
 | S→C | `run:rejected` | `{reason: 'rate_limit'|'queue_full'|'forbidden'|'unsupported'}` |
 
 ## Server Internals

@@ -11,7 +11,7 @@ class YjsManager {
     this.idleDestroyMs = 30000; // Destroy after 30s of 0 active users
   }
 
-  async getDoc(roomId) {
+  async getDoc(roomId, { acquire = false } = {}) {
     const id = roomId.toString();
 
     if (this.docs.has(id)) {
@@ -20,7 +20,9 @@ class YjsManager {
         clearTimeout(entry.destroyTimeout);
         entry.destroyTimeout = null;
       }
-      entry.refCount += 1;
+      if (acquire) {
+        entry.refCount += 1;
+      }
       if (entry.initPromise) {
         return entry.initPromise;
       }
@@ -31,7 +33,7 @@ class YjsManager {
     const entry = {
       doc,
       awareness: new awarenessProtocol.Awareness(doc),
-      refCount: 1,
+      refCount: acquire ? 1 : 0,
       saveTimeout: null,
       destroyTimeout: null,
       initPromise: null,

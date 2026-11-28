@@ -304,6 +304,42 @@ describe('Phase 8 — Code Execution Sandbox & Security Testing', () => {
         expect(res.stderr).toContain('error:');
       });
     }
+
+    if (isLanguageAvailable('typescript')) {
+      it('executes TypeScript code via local tsx runtime', async () => {
+        const res = await runLocal({
+          language: 'typescript',
+          code: 'const answer: number = 42; console.log(`TS:${answer}`);',
+        });
+
+        expect(res.status).toBe('success');
+        expect(res.stdout.trim()).toBe('TS:42');
+      });
+    }
+
+    if (isLanguageAvailable('python')) {
+      it('adversarial: excessive memory allocation triggers "memory" kill', async () => {
+        const res = await runLocal({
+          language: 'python',
+          code: 'buf = bytearray(350 * 1024 * 1024)\nimport time\ntime.sleep(2)',
+        });
+
+        expect(res.status).toBe('memory');
+      });
+    }
+
+    if (isLanguageAvailable('sql')) {
+      it('executes SQL queries safely in-memory via SQLite', async () => {
+        const res = await runLocal({
+          language: 'sql',
+          code: "CREATE TABLE items (name TEXT, qty INT); INSERT INTO items VALUES ('Pen', 3); SELECT name, qty FROM items;",
+        });
+
+        expect(res.status).toBe('success');
+        expect(res.stdout).toContain('Pen');
+        expect(res.stdout).toContain('3');
+      });
+    }
   });
 
   describe('4. REST API Endpoints', () => {
@@ -474,6 +510,36 @@ describe('Phase 8 — Code Execution Sandbox & Security Testing', () => {
 
       clientOwner.disconnect();
       clientViewer.disconnect();
+    });
+
+    it('cancels an active execution when run:cancel is emitted', async () => {
+      const clientOwner = await connectClient(tokenOwner);
+      await new Promise((resolve) => {
+        clientOwner.emit('room:join', { slug: testRoom.slug }, resolve);
+      });
+
+      const doc = await yjsManager.getDoc(testRoom.id);
+      doc.getText('monaco').delete(0, doc.getText('monaco').length);
+      doc.getText('monaco').insert(0, 'while (true) {}');
+
+      const startedPromise = new Promise((resolve) => clientOwner.on('run:started', resolve));
+      const resultPromise = new Promise((resolve) => clientOwner.on('run:result', resolve));
+
+      clientOwner.emit('run:start', { roomId: testRoom.id, language: 'javascript' });
+      const started = await startedPromise;
+
+      // Cancel active run immediately
+      const cancelAck = await new Promise((resolve) => {
+        clientOwner.emit('run:cancel', { roomId: testRoom.id, runId: started.runId }, resolve);
+      });
+      expect(cancelAck.ok).toBe(true);
+
+      const res = await resultPromise;
+      expect(res.status).toBe('error');
+      expect(res.stderr).toMatch(/stopped by user/i);
+      expect(res.durationMs).toBeLessThan(3500);
+
+      clientOwner.disconnect();
     });
   });
 });

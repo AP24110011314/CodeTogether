@@ -10,6 +10,7 @@ const JUDGE0_LANGUAGE_IDS = {
   cpp: 54, // C++ (GCC 9.2.0)
   java: 62, // Java (OpenJDK 13.0.1)
   go: 95, // Go 1.18.5 (or fallback 60)
+  sql: 82, // SQLite 3.27.2
 };
 
 export async function runJudge0({ language, code, stdin = '' }) {

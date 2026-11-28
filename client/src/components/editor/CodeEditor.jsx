@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import * as Y from 'yjs';
 import { MonacoBinding } from 'y-monaco';
@@ -11,7 +11,7 @@ import { updateCursorStyles, cleanupCursorStyles } from '../../lib/cursorStyles.
 import { Loader2, Eye, RefreshCw } from 'lucide-react';
 
 export function CodeEditor({ onEditorMount }) {
-  const { room, language, preferences, role } = useRoomStore();
+  const { room, language, preferences, role, followingUserId, setFollowingUserId, awarenessUsers } = useRoomStore();
   const user = useAuthStore((state) => state.user);
   const appTheme = useThemeStore((state) => state.theme);
   const [isSynced, setIsSynced] = useState(false);
@@ -24,9 +24,19 @@ export function CodeEditor({ onEditorMount }) {
   const bindingRef = useRef(null);
   const typingTimerRef = useRef(null);
   const typingListenerRef = useRef(null);
+  const cursorListenerRef = useRef(null);
   const awarenessListenerRef = useRef(null);
 
   const isReadOnly = role === 'viewer';
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    typeof window !== 'undefined' ? window.innerWidth < 900 : false
+  );
+
+  useEffect(() => {
+    const onResize = () => setIsMobileViewport(window.innerWidth < 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const registerCustomThemes = (monaco) => {
     monaco.editor.defineTheme('codetogether-dark', {
@@ -84,6 +94,10 @@ export function CodeEditor({ onEditorMount }) {
     if (typingListenerRef.current) {
       typingListenerRef.current.dispose();
       typingListenerRef.current = null;
+    }
+    if (cursorListenerRef.current) {
+      cursorListenerRef.current.dispose();
+      cursorListenerRef.current = null;
     }
     if (typingTimerRef.current) {
       clearTimeout(typingTimerRef.current);
@@ -153,16 +167,39 @@ export function CodeEditor({ onEditorMount }) {
             user: state.user,
             typing: Boolean(state.typing),
             cursor: state.cursor,
+            cursorPos: state.cursorPos,
           });
         }
       });
       useRoomStore.getState().setAwarenessUsers(awarenessList);
+
+      // Follow user viewport sync
+      const targetUserId = useRoomStore.getState().followingUserId;
+      if (targetUserId && editorRef.current) {
+        const targetState = awarenessList.find((a) => a.user?.id === targetUserId && a.cursorPos);
+        if (targetState?.cursorPos?.lineNumber) {
+          editorRef.current.revealPositionInCenter(targetState.cursorPos);
+        }
+      }
     };
 
     provider.awareness.on('change', handleAwarenessChange);
     awarenessListenerRef.current = handleAwarenessChange;
 
+    const cursorListener = editor.onDidChangeCursorPosition((e) => {
+      if (provider.awareness) {
+        provider.awareness.setLocalStateField('cursorPos', {
+          lineNumber: e.position.lineNumber,
+          column: e.position.column,
+        });
+      }
+    });
+    cursorListenerRef.current = cursorListener;
+
     const typingListener = editor.onDidChangeModelContent(() => {
+      if (useRoomStore.getState().followingUserId) {
+        useRoomStore.getState().setFollowingUserId(null);
+      }
       if (provider.awareness) {
         provider.awareness.setLocalStateField('typing', true);
       }
@@ -180,10 +217,23 @@ export function CodeEditor({ onEditorMount }) {
     bindingRef.current = binding;
   };
 
+  // Resolve active Monaco theme
+  const activeMonacoTheme =
+    preferences.theme === 'vs' || preferences.theme === 'light'
+      ? 'codetogether-light'
+      : preferences.theme === 'hc-black'
+      ? 'hc-black'
+      : preferences.theme === 'vs-dark'
+      ? 'codetogether-dark'
+      : appTheme === 'dark'
+      ? 'codetogether-dark'
+      : 'codetogether-light';
+
   const handleEditorDidMount = (editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
     registerCustomThemes(monaco);
+    monaco.editor.setTheme(activeMonacoTheme);
 
     if (typeof onEditorMount === 'function') {
       onEditorMount(editor);
@@ -208,20 +258,41 @@ export function CodeEditor({ onEditorMount }) {
     }
   }, [isReadOnly]);
 
-  // Resolve active Monaco theme
-  const activeMonacoTheme =
-    preferences.theme === 'vs' || preferences.theme === 'light'
-      ? 'codetogether-light'
-      : preferences.theme === 'hc-black'
-      ? 'hc-black'
-      : preferences.theme === 'vs-dark'
-      ? 'codetogether-dark'
-      : appTheme === 'dark'
-      ? 'codetogether-dark'
-      : 'codetogether-light';
+  // Apply Monaco editor theme whenever preference or app theme changes
+  useEffect(() => {
+    if (monacoRef.current) {
+      registerCustomThemes(monacoRef.current);
+      monacoRef.current.editor.setTheme(activeMonacoTheme);
+    }
+  }, [activeMonacoTheme]);
+
+  const followedPeer = followingUserId
+    ? awarenessUsers.find((a) => a.user?.id === followingUserId)?.user
+    : null;
+
+  const containerBg =
+    activeMonacoTheme === 'codetogether-light'
+      ? '#FFFFFF'
+      : activeMonacoTheme === 'hc-black'
+      ? '#000000'
+      : '#0B1020';
 
   return (
-    <div style={styles.editorContainer}>
+    <div style={{ ...styles.editorContainer, backgroundColor: containerBg }}>
+      {followedPeer && (
+        <div style={styles.followBanner}>
+          <Eye size={14} style={{ flexShrink: 0 }} />
+          <span>Following <strong>{followedPeer.name}</strong></span>
+          <button
+            type="button"
+            onClick={() => setFollowingUserId(null)}
+            className="btn btn-secondary"
+            style={{ padding: '2px 8px', fontSize: '0.6875rem', minHeight: '24px' }}
+          >
+            Stop
+          </button>
+        </div>
+      )}
       {isReadOnly && (
         <div style={styles.readOnlyBanner}>
           <Eye size={15} style={{ flexShrink: 0 }} />
@@ -244,16 +315,20 @@ export function CodeEditor({ onEditorMount }) {
           height="100%"
           language={language}
           theme={activeMonacoTheme}
+          beforeMount={registerCustomThemes}
           onMount={handleEditorDidMount}
           options={{
             readOnly: isReadOnly,
-            fontSize: preferences.fontSize,
-            minimap: { enabled: preferences.minimap },
+            fontSize: isMobileViewport ? Math.max(preferences.fontSize, 14) : preferences.fontSize,
+            minimap: { enabled: isMobileViewport ? false : preferences.minimap },
             scrollBeyondLastLine: false,
             automaticLayout: true,
             tabSize: 2,
             wordWrap: 'on',
             lineNumbers: 'on',
+            lineNumbersMinChars: isMobileViewport ? 3 : 5,
+            glyphMargin: !isMobileViewport,
+            folding: !isMobileViewport,
             padding: { top: 14, bottom: 14 },
             fontFamily: 'var(--font-mono)',
             smoothScrolling: true,
@@ -291,6 +366,18 @@ const styles = {
     alignItems: 'center',
     gap: '8px',
     borderBottom: '1px solid rgba(245, 158, 11, 0.25)',
+    zIndex: 10,
+  },
+  followBanner: {
+    backgroundColor: 'rgba(var(--primary-rgb), 0.14)',
+    color: 'var(--primary)',
+    padding: '6px 14px',
+    fontSize: '0.75rem',
+    fontWeight: '600',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    borderBottom: '1px solid rgba(var(--primary-rgb), 0.25)',
     zIndex: 10,
   },
   syncingBanner: {

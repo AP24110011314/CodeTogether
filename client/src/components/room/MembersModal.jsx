@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoomStore } from '../../store/roomStore.js';
 import { useAuthStore } from '../../store/authStore.js';
 import { updateMemberRoleApi, removeMemberApi, deleteRoomApi } from '../../api/rooms.js';
-import { Users, UserMinus, Trash2, LogOut, X, Shield, Loader2 } from 'lucide-react';
+import { toast } from '../../store/toastStore.js';
+import { UserMinus, Trash2, LogOut, X, Loader2 } from 'lucide-react';
 
 export function MembersModal({ isOpen, onClose }) {
   const navigate = useNavigate();
@@ -40,8 +41,9 @@ export function MembersModal({ isOpen, onClose }) {
           : m;
       });
       setRoom({ ...room, members: updatedMembers }, role);
+      toast.success(`Role updated to ${newRole}`);
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to update member role');
+      toast.error(err.response?.data?.error?.message || 'Failed to update member role');
     } finally {
       setLoadingMemberId(null);
     }
@@ -59,8 +61,9 @@ export function MembersModal({ isOpen, onClose }) {
         return mId?.toString() !== memberUserId.toString();
       });
       setRoom({ ...room, members: updatedMembers }, role);
+      toast.success(`${memberName || 'Member'} removed from room`);
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to remove member');
+      toast.error(err.response?.data?.error?.message || 'Failed to remove member');
     } finally {
       setLoadingMemberId(null);
     }
@@ -74,7 +77,7 @@ export function MembersModal({ isOpen, onClose }) {
       await removeMemberApi(room.id, currentUserId);
       navigate('/');
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to leave room');
+      toast.error(err.response?.data?.error?.message || 'Failed to leave room');
     }
   };
 
@@ -85,9 +88,10 @@ export function MembersModal({ isOpen, onClose }) {
     setIsDeleting(true);
     try {
       await deleteRoomApi(room.id);
+      toast.success('Workspace deleted');
       navigate('/');
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to delete room');
+      toast.error(err.response?.data?.error?.message || 'Failed to delete room');
       setIsDeleting(false);
     }
   };

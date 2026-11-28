@@ -30,12 +30,13 @@ RUN_OUTPUT_LIMIT_KB=64
 RUN_CONCURRENCY=2
 # JUDGE0_URL=
 # JUDGE0_KEY=
+# GEMINI_API_KEY=
+# GEMINI_MODEL=gemini-3.5-flash
 ```
-`client/.env.example` as in doc 08.
+`client/.env.example` as in doc 08 (`VITE_API_URL=http://localhost:4000/api`, `VITE_SOCKET_URL=http://localhost:4000`). Note: TypeScript sandbox execution uses the `tsx` binary bundled in `server/package.json`, so no global `tsx` installation is required.
 
 ## 4. Scripts
-Server: `dev` (nodemon src/index.js), `start`, `test`, `seed`. Client: `dev`, `build`, `preview`.
-Optional root script: `npm run dev` using `concurrently` to start both.
+Root: `npm run dev` (starts server and client concurrently), `npm run seed`, `npm test` (runs server Vitest suite + client build). Server: `dev` (nodemon src/index.js), `start`, `test`, `seed`. Client: `dev`, `build`, `preview`, `lint`.
 
 ## 5. Common macOS Issues
 | Problem | Fix |

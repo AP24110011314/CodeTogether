@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { CODING_CHALLENGES } from '../../data/challenges.js';
-import { Target, BookOpen, Clock, Cpu, CheckCircle2, X, ArrowRight } from 'lucide-react';
+import { Target, X, ArrowRight } from 'lucide-react';
 
 export function ChallengesModal({ isOpen, onClose, onLoadChallenge }) {
   const [selectedChallenge, setSelectedChallenge] = useState(CODING_CHALLENGES[0]);
@@ -56,7 +56,7 @@ export function ChallengesModal({ isOpen, onClose, onLoadChallenge }) {
         </div>
 
         {/* Body Grid */}
-        <div style={styles.bodyGrid}>
+        <div className="modal-split-grid" style={styles.bodyGrid}>
           {/* Left: Challenge list */}
           <div style={styles.challengeList}>
             {CODING_CHALLENGES.map((c) => {

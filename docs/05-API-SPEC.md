@@ -15,7 +15,7 @@ Auth: `Authorization: Bearer <accessToken>` unless marked public.
 ## Rooms
 | Method | Path | Notes |
 |--------|------|-------|
-| POST | /rooms | `{name, language, visibility}` → 201 room (creator = owner) |
+| POST | /rooms | `{name, language, visibility, initialCode?, useTemplate?}` → 201 room (creator = owner) |
 | GET | /rooms?scope=mine\|joined | list |
 | GET | /rooms/:slug | metadata; private rooms need membership or `?invite=` / `?view=` token |
 | PATCH | /rooms/:id | owner: name, language, visibility, defaultRole |
@@ -25,8 +25,11 @@ Auth: `Authorization: Bearer <accessToken>` unless marked public.
 | PATCH | /rooms/:id/members/:userId | owner: `{role}` |
 | DELETE | /rooms/:id/members/:userId | owner kick (or self leave) |
 
-## Messages
+## Messages & Snapshots
 | GET | /rooms/:id/messages?before=<iso>&limit=50 | members only; newest-first page |
+| GET | /rooms/:id/snapshots | members only; up to 20 version checkpoints |
+| POST | /rooms/:id/snapshots | editor+; `{label}` creates checkpoint from live Y.Doc |
+| POST | /rooms/:id/snapshots/:snapshotId/restore | editor+; restores checkpoint to live Y.Doc |
 
 ## Snippets
 | Method | Path | Notes |
@@ -35,6 +38,8 @@ Auth: `Authorization: Bearer <accessToken>` unless marked public.
 | GET | /snippets?q=&language=&tag=&page=&limit= | own snippets only |
 | GET | /snippets/:id | owner only |
 | PATCH | /snippets/:id | owner |
+| POST | /snippets/:id/share | owner; `{isPublic}` toggles public shareToken |
+| GET | /snippets/public/:shareToken | public read-only view when `isPublic: true` |
 | DELETE | /snippets/:id | owner |
 
 ## Runs

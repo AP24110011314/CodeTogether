@@ -1,4 +1,3 @@
-import React from 'react';
 import { useToastStore } from '../../store/toastStore.js';
 import { CheckCircle2, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 

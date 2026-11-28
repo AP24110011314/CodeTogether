@@ -160,7 +160,7 @@ export class SocketIOProvider {
     // Notify peers that local awareness state is removed
     try {
       awarenessProtocol.removeAwarenessStates(this.awareness, [this.doc.clientID], 'local');
-    } catch (e) {
+    } catch {
       // ignore
     }
 

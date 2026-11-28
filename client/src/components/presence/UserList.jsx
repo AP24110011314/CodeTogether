@@ -1,10 +1,9 @@
-import React from 'react';
 import { useRoomStore } from '../../store/roomStore.js';
 import { useAuthStore } from '../../store/authStore.js';
-import { Users, Edit2, Circle } from 'lucide-react';
+import { Users, Edit2, Eye } from 'lucide-react';
 
 export function UserList() {
-  const { members, awarenessUsers } = useRoomStore();
+  const { members, awarenessUsers, followingUserId, setFollowingUserId } = useRoomStore();
   const currentUser = useAuthStore((state) => state.user);
 
   // Group awareness by user ID
@@ -121,6 +120,22 @@ export function UserList() {
                   )}
                 </div>
               </div>
+
+              {!isCurrentUser && m.online && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFollowingUserId(followingUserId === m.userId ? null : m.userId)
+                  }
+                  className={followingUserId === m.userId ? 'btn btn-primary' : 'btn btn-secondary'}
+                  style={styles.followBtn}
+                  title={followingUserId === m.userId ? `Stop following ${m.name}` : `Follow ${m.name}'s cursor`}
+                  aria-pressed={followingUserId === m.userId}
+                >
+                  <Eye size={12} />
+                  <span>{followingUserId === m.userId ? 'Following' : 'Follow'}</span>
+                </button>
+              )}
             </div>
           );
         })}
@@ -257,5 +272,12 @@ const styles = {
   },
   offlineText: {
     color: 'var(--text-muted)',
+  },
+  followBtn: {
+    padding: '4px 8px',
+    fontSize: '0.6875rem',
+    minHeight: '28px',
+    gap: '4px',
+    flexShrink: 0,
   },
 };

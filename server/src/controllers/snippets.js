@@ -1,4 +1,5 @@
 import { Snippet } from '../models/Snippet.js';
+import { generateToken } from '../utils/slug.js';
 
 function escapeRegex(text) {
   return text.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
@@ -170,6 +171,68 @@ export async function deleteSnippet(req, res, next) {
     await Snippet.findByIdAndDelete(id);
 
     return res.status(200).json({ message: 'Snippet deleted successfully' });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function toggleSnippetShare(req, res, next) {
+  try {
+    const { id } = req.params;
+    const { isPublic } = req.body;
+    const userId = req.user.id;
+
+    const snippet = await Snippet.findById(id);
+    if (!snippet) {
+      return res.status(404).json({
+        error: { code: 'SNIPPET_NOT_FOUND', message: 'Snippet not found' },
+      });
+    }
+
+    if (snippet.userId.toString() !== userId.toString()) {
+      return res.status(403).json({
+        error: { code: 'FORBIDDEN', message: 'You do not have permission to share this snippet' },
+      });
+    }
+
+    snippet.isPublic = Boolean(isPublic);
+    if (snippet.isPublic && !snippet.shareToken) {
+      snippet.shareToken = generateToken(16);
+    } else if (!snippet.isPublic) {
+      snippet.shareToken = null;
+    }
+
+    await snippet.save();
+    return res.status(200).json({ snippet });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getPublicSnippetByToken(req, res, next) {
+  try {
+    const { shareToken } = req.params;
+    const snippet = await Snippet.findOne({ shareToken, isPublic: true })
+      .populate('userId', 'name avatarColor')
+      .lean();
+
+    if (!snippet) {
+      return res.status(404).json({
+        error: { code: 'SNIPPET_NOT_FOUND', message: 'Public snippet not found or sharing disabled' },
+      });
+    }
+
+    return res.status(200).json({
+      snippet: {
+        id: snippet._id.toString(),
+        title: snippet.title,
+        language: snippet.language,
+        code: snippet.code,
+        tags: snippet.tags || [],
+        authorName: snippet.userId?.name || 'CodeTogether Member',
+        updatedAt: snippet.updatedAt,
+      },
+    });
   } catch (error) {
     next(error);
   }

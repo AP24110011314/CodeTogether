@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
 import { Room } from '../models/Room.js';
 import { Message } from '../models/Message.js';
 import { can, getUserRoleInRoom } from '../services/permissions.js';
@@ -5,6 +7,21 @@ import { yjsManager } from '../services/yjsManager.js';
 import { sendInitialAwareness, removeSocketAwareness } from './awarenessHandlers.js';
 import { broadcastSystemMessage } from './chatHandlers.js';
 import logger from '../utils/logger.js';
+
+const joinPayloadSchema = z.object({
+  slug: z.string().trim().min(1, 'Room slug is required').max(120),
+  inviteToken: z.string().optional().nullable(),
+  viewToken: z.string().optional().nullable(),
+});
+
+const leavePayloadSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+});
+
+const languagePayloadSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+  language: z.string().trim().min(1).max(40),
+});
 
 export async function getRoomOnlineMembers(io, roomId) {
   const room = await Room.findById(roomId)
@@ -44,13 +61,14 @@ export function registerRoomHandlers(io, socket) {
   // room:join
   socket.on('room:join', async (payload, callback) => {
     try {
-      const { slug, inviteToken, viewToken } = payload || {};
-      if (!slug) {
+      const parsed = joinPayloadSchema.safeParse(payload || {});
+      if (!parsed.success) {
         const error = { code: 'INVALID_REQUEST', message: 'Room slug is required' };
         socket.emit('room:error', error);
         if (typeof callback === 'function') callback({ ok: false, error });
         return;
       }
+      const { slug, inviteToken, viewToken } = parsed.data;
 
       const room = await Room.findOne({ slug })
         .populate('ownerId', 'name email avatarColor')
@@ -94,8 +112,12 @@ export function registerRoomHandlers(io, socket) {
       }
 
       const roomId = room._id.toString();
+      const wasAlreadyInRoom = socket.data.rooms.has(roomId);
       socket.join(`room:${roomId}`);
       socket.data.rooms.add(roomId);
+
+      // Acquire Y.Doc ref once per socket membership
+      await yjsManager.getDoc(roomId, { acquire: !wasAlreadyInRoom });
 
       const members = await getRoomOnlineMembers(io, roomId);
 
@@ -105,8 +127,10 @@ export function registerRoomHandlers(io, socket) {
       // Send existing awareness states to joining socket
       sendInitialAwareness(socket, roomId);
 
-      // Broadcast system join chat message
-      await broadcastSystemMessage(io, roomId, `${user.name} joined the room`);
+      // Broadcast system join chat message (avoid duplicate noise on reconnect in same socket)
+      if (!wasAlreadyInRoom) {
+        await broadcastSystemMessage(io, roomId, `${user.name} joined the room`);
+      }
 
       // Load recent room messages (up to 50, chronological)
       const recentMessages = await Message.find({ roomId })
@@ -123,6 +147,10 @@ export function registerRoomHandlers(io, socket) {
         color: m.userId?.avatarColor || '#64748b',
         type: m.type,
         text: m.text,
+        reactions: (m.reactions || []).map((r) => ({
+          emoji: r.emoji,
+          userIds: (r.userIds || []).map((uid) => uid.toString()),
+        })),
         createdAt: m.createdAt.toISOString(),
       }));
 
@@ -154,8 +182,14 @@ export function registerRoomHandlers(io, socket) {
   // room:leave
   socket.on('room:leave', async (payload, callback) => {
     try {
-      const { roomId } = payload || {};
-      if (!roomId) return;
+      const parsed = leavePayloadSchema.safeParse(payload || {});
+      if (!parsed.success) return;
+      const { roomId } = parsed.data;
+
+      if (!socket.data.rooms.has(roomId)) {
+        if (typeof callback === 'function') callback({ ok: true });
+        return;
+      }
 
       removeSocketAwareness(io, socket, roomId);
       await broadcastSystemMessage(io, roomId, `${user.name} left the room`);
@@ -177,8 +211,14 @@ export function registerRoomHandlers(io, socket) {
   // room:language
   socket.on('room:language', async (payload) => {
     try {
-      const { roomId, language } = payload || {};
-      if (!roomId || !language) return;
+      const parsed = languagePayloadSchema.safeParse(payload || {});
+      if (!parsed.success) {
+        return socket.emit('room:error', {
+          code: 'VALIDATION_ERROR',
+          message: 'Invalid language update payload',
+        });
+      }
+      const { roomId, language } = parsed.data;
 
       const room = await Room.findById(roomId);
       if (!room) {

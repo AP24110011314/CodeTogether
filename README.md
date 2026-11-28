@@ -232,13 +232,14 @@ Learners can join classrooms seamlessly in multiple ways:
 The project includes unit and integration tests covering REST APIs, WebSocket protocol handlers, Yjs CRDT synchronization, rate limiting, and Gemini AI interactions.
 
 ```bash
-# Run all automated tests (13 suites, 118 tests)
+# Run all automated tests (15 suites, 138 tests)
 npm test
 
 # Run tests in watch mode
 npm --prefix server run test:watch
 
-# Verify frontend production build
+# Lint and build frontend
+npm run lint --prefix client
 npm run build
 ```
 
@@ -336,7 +337,7 @@ CodeTogether/
 │   │   ├── utils/               # token generators, slugifiers
 │   │   ├── index.js             # Server entry point
 │   │   └── seed.js              # Comprehensive demo dataset seeder
-│   ├── tests/                   # 13 Vitest suites (118 tests)
+│   ├── tests/                   # 15 Vitest suites (138 tests)
 │   ├── package.json
 │   └── vitest.config.js
 │

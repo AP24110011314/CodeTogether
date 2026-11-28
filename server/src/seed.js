@@ -11,8 +11,7 @@ import { generateToken } from './utils/slug.js';
 
 async function seed() {
   try {
-    const sanitizedUri = env.MONGODB_URI.replace(/:[^:@]+@/, ':****@');
-    console.log('Connecting to database:', sanitizedUri);
+    console.log('Connecting to configured MongoDB...');
     await mongoose.connect(env.MONGODB_URI, { dbName: 'codetogether' });
     console.log('Connected to MongoDB database:', mongoose.connection.name);
 

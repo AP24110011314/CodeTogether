@@ -34,6 +34,16 @@ const snippetSchema = new mongoose.Schema(
       ],
       default: [],
     },
+    isPublic: {
+      type: Boolean,
+      default: false,
+    },
+    shareToken: {
+      type: String,
+      default: null,
+      index: true,
+      sparse: true,
+    },
   },
   {
     timestamps: true,

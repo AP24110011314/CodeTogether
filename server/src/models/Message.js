@@ -24,6 +24,16 @@ const messageSchema = new mongoose.Schema(
       trim: true,
       maxlength: 2000,
     },
+    reactions: {
+      type: [
+        {
+          emoji: { type: String, required: true },
+          userIds: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+        },
+      ],
+      default: [],
+      _id: false,
+    },
     createdAt: {
       type: Date,
       default: Date.now,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../store/authStore.js';
 import { ThemeToggle } from '../components/common/ThemeToggle.jsx';
@@ -289,7 +289,7 @@ export default function Login() {
           </div>
 
           <div style={styles.formFooter}>
-            <span style={{ color: 'var(--text-secondary)' }}>Don't have an account?</span>{' '}
+            <span style={{ color: 'var(--text-secondary)' }}>Don&apos;t have an account?</span>{' '}
             <Link to="/register" state={{ from: location.state?.from }} style={styles.registerLink}>
               Create one now
             </Link>
@@ -302,7 +302,7 @@ export default function Login() {
 
 const styles = {
   pageWrapper: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -312,7 +312,7 @@ const styles = {
     width: '100%',
     maxWidth: '1020px',
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))',
     overflow: 'hidden',
   },
   brandPanel: {

@@ -28,15 +28,23 @@
 ## Snippet
 ```js
 { userId: ObjectId, title: String(req, ≤100), language: String, code: String(≤100KB),
-  tags: [String](≤10), createdAt, updatedAt }
-// indexes: {userId, updatedAt:-1}; text index on title+tags
+  tags: [String](≤10), isPublic: Boolean(default false), shareToken: String(sparse),
+  createdAt, updatedAt }
+// indexes: {userId, updatedAt:-1}; text index on title+tags; shareToken sparse
 ```
 
 ## Message
 ```js
 { roomId: ObjectId, userId: ObjectId|null, type: 'user'|'system',
-  text: String(≤2000), createdAt }
+  text: String(≤2000), reactions: [{ emoji: String, userIds: [ObjectId] }], createdAt }
 // index: {roomId, createdAt:-1}
+```
+
+## Snapshot
+```js
+{ roomId: ObjectId, createdBy: ObjectId(User), label: String(req, ≤80),
+  language: String, code: String(≤100KB), createdAt }
+// index: {roomId, createdAt:-1}; capped at 20 per room
 ```
 
 ## ExecutionRun
@@ -49,4 +57,4 @@
 ```
 
 ## Cascade Rules
-Deleting a Room deletes its Document, Messages, and ExecutionRuns. Deleting a User removes them from `members` and deletes their Snippets.
+Deleting a Room deletes its Document, Messages, ExecutionRuns, and Snapshots. Deleting a User removes them from `members` and deletes their Snippets.

@@ -1,15 +1,13 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Sparkles,
   Brain,
   Cpu,
   AlertCircle,
-  HelpCircle,
   Send,
   Check,
   Copy,
   RotateCcw,
-  Trash2,
   AlertTriangle,
   Lightbulb,
 } from 'lucide-react';

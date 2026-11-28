@@ -1,16 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   getSnippetsApi,
   deleteSnippetApi,
   updateSnippetApi,
   createSnippetApi,
+  shareSnippetApi,
 } from '../api/snippets.js';
 import { createRoomApi } from '../api/rooms.js';
-import { useAuthStore } from '../store/authStore.js';
+import { SUPPORTED_LANGUAGES } from '../components/editor/LanguageSelect.jsx';
 import { ThemeToggle } from '../components/common/ThemeToggle.jsx';
+import { toast } from '../store/toastStore.js';
 import {
-  Code2,
   Bookmark,
   Plus,
   Search,
@@ -22,13 +23,12 @@ import {
   ArrowLeft,
   X,
   FileCode,
-  Tag,
-  Loader2,
+  Share2,
+  Globe,
 } from 'lucide-react';
 
 export default function Snippets() {
   const navigate = useNavigate();
-  const user = useAuthStore((state) => state.user);
 
   const [snippets, setSnippets] = useState([]);
   const [total, setTotal] = useState(0);
@@ -97,22 +97,43 @@ export default function Snippets() {
     if (!window.confirm('Are you sure you want to delete this snippet?')) return;
     try {
       await deleteSnippetApi(id);
+      toast.success('Snippet deleted');
       fetchSnippets();
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to delete snippet');
+      toast.error(err.response?.data?.error?.message || 'Failed to delete snippet');
     }
   };
 
   const handleOpenInNewRoom = async (snippet) => {
     try {
-      const room = await createRoomApi({
+      const data = await createRoomApi({
         name: `${snippet.title} (from snippet)`,
         language: snippet.language || 'javascript',
         visibility: 'public',
+        initialCode: snippet.code,
       });
-      navigate(`/room/${room.slug}`);
+      const createdRoom = data.room || data;
+      navigate(`/room/${createdRoom.slug}`);
     } catch (err) {
-      alert(err.response?.data?.error?.message || 'Failed to create room from snippet');
+      toast.error(err.response?.data?.error?.message || 'Failed to create room from snippet');
+    }
+  };
+
+  const handleToggleShare = async (snippet) => {
+    try {
+      const nextPublic = !snippet.isPublic;
+      const data = await shareSnippetApi(snippet._id, nextPublic);
+      const updated = data.snippet;
+      setSnippets((prev) => prev.map((item) => (item._id === updated._id ? updated : item)));
+      if (updated.isPublic && updated.shareToken) {
+        const shareUrl = `${window.location.origin}/s/${updated.shareToken}`;
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success('Public link enabled and copied to clipboard!');
+      } else {
+        toast.info('Public link disabled (snippet is private)');
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error?.message || 'Failed to update snippet sharing');
     }
   };
 
@@ -186,7 +207,7 @@ export default function Snippets() {
       {/* Translucent Top Header */}
       <header className="glass dashboard-nav" style={styles.navBar}>
         <div style={styles.navLeft}>
-          <Link to="/" style={styles.backLink} title="Back to Workspaces">
+          <Link to="/" style={styles.backLink} title="Back to Workspaces" aria-label="Back to workspaces">
             <ArrowLeft size={18} />
           </Link>
           <div style={styles.logoBadge}>
@@ -210,7 +231,7 @@ export default function Snippets() {
       {/* Main Content */}
       <main className="dashboard-main" style={styles.main}>
         {/* Search & Filter Toolbar */}
-        <div style={styles.toolbar}>
+        <div className="dashboard-toolbar" style={styles.toolbar}>
           <form onSubmit={handleSearchSubmit} style={styles.searchForm}>
             <div style={styles.searchWrapper}>
               <Search size={16} style={styles.searchIcon} />
@@ -220,7 +241,8 @@ export default function Snippets() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search snippets by title, tag, or code..."
-                style={{ paddingLeft: '38px', minWidth: '280px' }}
+                aria-label="Search snippets"
+                style={{ paddingLeft: '38px', width: '100%' }}
               />
             </div>
             <button type="submit" className="btn btn-secondary">
@@ -239,16 +261,11 @@ export default function Snippets() {
               style={{ cursor: 'pointer', minWidth: '150px' }}
             >
               <option value="">All Languages</option>
-              <option value="javascript">JavaScript</option>
-              <option value="typescript">TypeScript</option>
-              <option value="python">Python</option>
-              <option value="java">Java</option>
-              <option value="cpp">C++</option>
-              <option value="c">C</option>
-              <option value="go">Go</option>
-              <option value="html">HTML</option>
-              <option value="css">CSS</option>
-              <option value="json">JSON</option>
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.id} value={lang.id}>
+                  {lang.label}
+                </option>
+              ))}
             </select>
 
             {selectedTag && (
@@ -368,10 +385,23 @@ export default function Snippets() {
 
                   <div style={{ display: 'flex', gap: '4px' }}>
                     <button
+                      onClick={() => handleToggleShare(s)}
+                      className={s.isPublic ? 'btn-ghost' : 'btn-ghost'}
+                      style={{
+                        ...styles.iconBtn,
+                        color: s.isPublic ? 'var(--secondary)' : 'var(--text-muted)',
+                      }}
+                      title={s.isPublic ? 'Public link active (click to make private)' : 'Share public read-only link'}
+                      aria-label={s.isPublic ? `Disable public link for ${s.title}` : `Share ${s.title}`}
+                    >
+                      {s.isPublic ? <Globe size={15} /> : <Share2 size={15} />}
+                    </button>
+                    <button
                       onClick={() => openEditModal(s)}
                       className="btn-ghost"
                       style={styles.iconBtn}
                       title="Edit snippet"
+                      aria-label={`Edit snippet ${s.title}`}
                     >
                       <Edit3 size={15} />
                     </button>
@@ -380,6 +410,7 @@ export default function Snippets() {
                       className="btn-ghost"
                       style={{ ...styles.iconBtn, color: 'var(--danger)' }}
                       title="Delete snippet"
+                      aria-label={`Delete snippet ${s.title}`}
                     >
                       <Trash2 size={15} />
                     </button>
@@ -437,6 +468,7 @@ export default function Snippets() {
                 onClick={() => setIsEditModalOpen(false)}
                 className="btn-ghost"
                 style={{ padding: '4px' }}
+                aria-label="Close modal"
               >
                 <X size={18} />
               </button>
@@ -465,16 +497,11 @@ export default function Snippets() {
                   onChange={(e) => setModalLanguage(e.target.value)}
                   className="input-glass"
                 >
-                  <option value="javascript">JavaScript</option>
-                  <option value="typescript">TypeScript</option>
-                  <option value="python">Python</option>
-                  <option value="java">Java</option>
-                  <option value="cpp">C++</option>
-                  <option value="c">C</option>
-                  <option value="go">Go</option>
-                  <option value="html">HTML</option>
-                  <option value="css">CSS</option>
-                  <option value="json">JSON</option>
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang.id} value={lang.id}>
+                      {lang.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -528,7 +555,7 @@ export default function Snippets() {
 
 const styles = {
   container: {
-    minHeight: '100vh',
+    minHeight: '100dvh',
     display: 'flex',
     flexDirection: 'column',
   },
@@ -598,12 +625,16 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '10px',
+    flex: 1,
+    minWidth: 0,
     flexWrap: 'wrap',
   },
   searchWrapper: {
     position: 'relative',
     display: 'flex',
     alignItems: 'center',
+    flex: '1 1 220px',
+    minWidth: 0,
   },
   searchIcon: {
     position: 'absolute',
@@ -625,7 +656,7 @@ const styles = {
   },
   grid: {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))',
     gap: '20px',
   },
   card: {

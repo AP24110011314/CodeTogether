@@ -1,8 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import app from '../src/app.js';
 import { connectDB, disconnectDB } from '../src/config/db.js';
 import { User } from '../src/models/User.js';
+import * as aiTutorService from '../src/services/aiTutor.js';
+import { env } from '../src/config/env.js';
 
 describe('AI Tutor API (POST /api/ai-tutor/chat)', () => {
   let authToken;
@@ -20,6 +22,7 @@ describe('AI Tutor API (POST /api/ai-tutor/chat)', () => {
   });
 
   afterAll(async () => {
+    vi.restoreAllMocks();
     await User.deleteMany({ email: 'aitutor_test@example.com' });
     await disconnectDB();
   });
@@ -54,7 +57,25 @@ describe('AI Tutor API (POST /api/ai-tutor/chat)', () => {
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
   });
 
+  it('returns 503 AI_NOT_CONFIGURED when GEMINI_API_KEY is not set', async () => {
+    if (env.GEMINI_API_KEY) return; // Skip when live key is configured
+    const res = await request(app)
+      .post('/api/ai-tutor/chat')
+      .set('Authorization', `Bearer ${authToken}`)
+      .send({ message: 'What is binary search?' });
+
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('AI_NOT_CONFIGURED');
+  });
+
   it('returns an intelligent tutor response for a valid prompt', async () => {
+    if (!env.GEMINI_API_KEY) {
+      vi.spyOn(aiTutorService, 'generateTutorReply').mockResolvedValueOnce({
+        reply: 'Binary search has O(log n) worst-case time complexity by halving the search interval each step.',
+        model: env.GEMINI_MODEL || 'gemini-3.5-flash',
+      });
+    }
+
     const res = await request(app)
       .post('/api/ai-tutor/chat')
       .set('Authorization', `Bearer ${authToken}`)

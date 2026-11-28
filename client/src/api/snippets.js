@@ -25,3 +25,13 @@ export async function deleteSnippetApi(id) {
   return response.data;
 }
 
+export async function shareSnippetApi(id, isPublic) {
+  const response = await http.post(`/snippets/${id}/share`, { isPublic });
+  return response.data;
+}
+
+export async function getPublicSnippetApi(shareToken) {
+  const response = await http.get(`/snippets/public/${shareToken}`);
+  return response.data;
+}
+

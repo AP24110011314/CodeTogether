@@ -1,4 +1,3 @@
-import React from 'react';
 import { useRoomStore } from '../../store/roomStore.js';
 
 export const SUPPORTED_LANGUAGES = [
@@ -8,18 +7,26 @@ export const SUPPORTED_LANGUAGES = [
   { id: 'java', label: 'Java' },
   { id: 'c', label: 'C' },
   { id: 'cpp', label: 'C++' },
-  { id: 'go', label: 'Go' },
-  { id: 'rust', label: 'Rust' },
-  { id: 'html', label: 'HTML' },
-  { id: 'css', label: 'CSS' },
-  { id: 'json', label: 'JSON' },
-  { id: 'markdown', label: 'Markdown' },
-  { id: 'sql', label: 'SQL' },
+  { id: 'sql', label: 'SQL (SQLite)' },
 ];
 
 export function LanguageSelect({ value, onChange, disabled }) {
   const { availableLanguages } = useRoomStore();
-  const availableSet = new Set((availableLanguages || []).map((l) => l.id.toLowerCase()));
+
+  // Prefer server-probed runtimes when loaded so only working languages appear
+  const serverLangs = Array.isArray(availableLanguages) && availableLanguages.length > 0
+    ? availableLanguages.map((l) => {
+        const known = SUPPORTED_LANGUAGES.find((s) => s.id === l.id.toLowerCase());
+        return {
+          id: l.id.toLowerCase(),
+          label: known ? known.label : l.name,
+        };
+      })
+    : SUPPORTED_LANGUAGES;
+
+  const options = value && !serverLangs.some((l) => l.id === value)
+    ? [...serverLangs, { id: value, label: `${value} (No runtime)` }]
+    : serverLangs;
 
   return (
     <select
@@ -27,6 +34,7 @@ export function LanguageSelect({ value, onChange, disabled }) {
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
       className="input-glass"
+      aria-label="Programming language"
       style={{
         padding: '5px 10px',
         fontSize: '0.8125rem',
@@ -35,17 +43,15 @@ export function LanguageSelect({ value, onChange, disabled }) {
         width: 'auto',
       }}
     >
-      {SUPPORTED_LANGUAGES.map((lang) => {
-        const isSupportedByRunner = ['javascript', 'python', 'typescript', 'c', 'cpp', 'java', 'go'].includes(lang.id);
-        const hasHostRunner = availableSet.size === 0 || availableSet.has(lang.id.toLowerCase());
-        const suffix = isSupportedByRunner && !hasHostRunner ? ' (No runtime)' : '';
-
-        return (
-          <option key={lang.id} value={lang.id} style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}>
-            {lang.label}{suffix}
-          </option>
-        );
-      })}
+      {options.map((lang) => (
+        <option
+          key={lang.id}
+          value={lang.id}
+          style={{ background: 'var(--bg-base)', color: 'var(--text-primary)' }}
+        >
+          {lang.label}
+        </option>
+      ))}
     </select>
   );
 }

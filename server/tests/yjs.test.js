@@ -312,5 +312,58 @@ describe('Phase 4 — Yjs Real-Time Sync & Security', () => {
     restoredDoc.destroy();
     yjsManager.docs.delete(testRoom.id);
   });
+
+  it('rejects document exceeding 1 MB text limit without mutating live server Y.Doc', async () => {
+    const clientA = await connectClient(tokenA);
+    const docA = new Y.Doc();
+    try {
+      await new Promise((resolve) => clientA.emit('room:join', { slug: testRoom.slug }, resolve));
+
+      // Write valid initial content
+      docA.getText('monaco').insert(0, 'safe-initial-code');
+      clientA.emit('yjs:update', { roomId: testRoom.id, update: Y.encodeStateAsUpdate(docA) });
+      await new Promise((r) => setTimeout(r, 100));
+
+      const errorPromise = new Promise((resolve) => {
+        clientA.on('room:error', resolve);
+      });
+
+      // Attempt update that pushes doc over 1,000,000 chars
+      const hugeDoc = new Y.Doc();
+      hugeDoc.getText('monaco').insert(0, 'X'.repeat(1000500));
+      clientA.emit('yjs:update', { roomId: testRoom.id, update: Y.encodeStateAsUpdate(hugeDoc) });
+      hugeDoc.destroy();
+
+      const error = await errorPromise;
+      expect(error.code).toBe('DOCUMENT_TOO_LARGE');
+
+      // Live server Y.Doc must NOT contain the oversized content
+      expect(yjsManager.getText(testRoom.id)).toBe('safe-initial-code');
+    } finally {
+      clientA.disconnect();
+      docA.destroy();
+    }
+  });
+
+  it('maintains accurate refCount across sync/awareness events and flushes when last user leaves', async () => {
+    const clientA = await connectClient(tokenA);
+    try {
+      await new Promise((resolve) => clientA.emit('room:join', { slug: testRoom.slug }, resolve));
+      const entry = yjsManager.docs.get(testRoom.id);
+      expect(entry.refCount).toBe(1);
+
+      // Multiple sync-step1 calls should not inflate refCount
+      const docA = new Y.Doc();
+      clientA.emit('yjs:sync-step1', { roomId: testRoom.id, stateVector: Y.encodeStateVector(docA) });
+      await new Promise((r) => setTimeout(r, 100));
+      expect(entry.refCount).toBe(1);
+
+      await new Promise((resolve) => clientA.emit('room:leave', { roomId: testRoom.id }, resolve));
+      expect(entry.refCount).toBe(0);
+      docA.destroy();
+    } finally {
+      clientA.disconnect();
+    }
+  });
 });
 

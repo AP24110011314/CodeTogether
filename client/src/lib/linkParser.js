@@ -58,7 +58,7 @@ export function parseClassLinkOrCode(rawInput) {
     return {
       slug: cleanSlug,
     };
-  } catch (err) {
+  } catch {
     return null;
   }
 }

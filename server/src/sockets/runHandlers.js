@@ -1,3 +1,5 @@
+import mongoose from 'mongoose';
+import { z } from 'zod';
 import { ExecutionRun } from '../models/ExecutionRun.js';
 import { Room } from '../models/Room.js';
 import { can, getUserRoleInRoom } from '../services/permissions.js';
@@ -6,21 +8,70 @@ import { execute, isLanguageAvailable } from '../services/sandbox/index.js';
 import { enqueueRun, checkEligibility } from '../services/sandbox/runQueue.js';
 import logger from '../utils/logger.js';
 
+const runStartSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+  language: z.string().trim().max(40).optional(),
+  stdin: z.string().max(10240).optional().default(''),
+});
+
+const runCancelSchema = z.object({
+  roomId: z.string().refine((id) => mongoose.Types.ObjectId.isValid(id), 'Invalid room ID'),
+  runId: z.string().optional(),
+});
+
+// Active AbortControllers keyed by runId -> { controller, userId, roomId }
+const activeRunControllers = new Map();
+
 export function registerRunHandlers(io, socket) {
   const user = socket.data.user;
 
-  socket.on('run:start', async (payload, callback) => {
+  socket.on('run:cancel', async (payload, callback) => {
     try {
-      const { roomId, language, stdin = '' } = payload || {};
-
-      if (!roomId) {
-        socket.emit('run:rejected', {
-          reason: 'unsupported',
-          message: 'Room ID is required',
-        });
-        if (typeof callback === 'function') callback({ ok: false, error: 'Room ID is required' });
+      const parsed = runCancelSchema.safeParse(payload || {});
+      if (!parsed.success) {
+        if (typeof callback === 'function') callback({ ok: false, error: 'Invalid cancel request' });
         return;
       }
+      const { roomId, runId } = parsed.data;
+
+      const room = await Room.findById(roomId);
+      if (!room) {
+        if (typeof callback === 'function') callback({ ok: false, error: 'Room not found' });
+        return;
+      }
+      const role = getUserRoleInRoom(room, user.id);
+
+      let cancelledCount = 0;
+      for (const [id, entry] of activeRunControllers.entries()) {
+        if (entry.roomId === roomId && (!runId || id === runId)) {
+          if (entry.userId === user.id || role === 'owner') {
+            entry.controller.abort();
+            cancelledCount += 1;
+          }
+        }
+      }
+
+      if (typeof callback === 'function') {
+        callback({ ok: cancelledCount > 0, cancelledCount });
+      }
+    } catch (err) {
+      logger.error({ err }, 'Error in run:cancel handler');
+      if (typeof callback === 'function') callback({ ok: false, error: 'Failed to cancel run' });
+    }
+  });
+
+  socket.on('run:start', async (payload, callback) => {
+    try {
+      const parsed = runStartSchema.safeParse(payload || {});
+      if (!parsed.success) {
+        socket.emit('run:rejected', {
+          reason: 'unsupported',
+          message: 'Valid Room ID, language, and stdin (<=10KB) are required',
+        });
+        if (typeof callback === 'function') callback({ ok: false, error: 'Invalid run request' });
+        return;
+      }
+      const { roomId, language, stdin } = parsed.data;
 
       const room = await Room.findById(roomId);
       if (!room) {
@@ -111,6 +162,9 @@ export function registerRunHandlers(io, socket) {
       }
 
       // Queue and execute task
+      const controller = new AbortController();
+      activeRunControllers.set(runId, { controller, userId: user.id, roomId });
+
       enqueueRun({
         userId: user.id,
         onStarted: async () => {
@@ -128,6 +182,7 @@ export function registerRunHandlers(io, socket) {
               language: targetLang,
               code,
               stdin: cleanStdin,
+              signal: controller.signal,
             });
           } catch (execErr) {
             logger.error({ err: execErr, runId }, 'Unexpected runner error during execution');
@@ -139,6 +194,8 @@ export function registerRunHandlers(io, socket) {
               durationMs: 0,
               truncated: false,
             };
+          } finally {
+            activeRunControllers.delete(runId);
           }
 
           try {
@@ -153,6 +210,8 @@ export function registerRunHandlers(io, socket) {
 
             io.to(`room:${roomId}`).emit('run:result', {
               runId,
+              id: runId,
+              language: targetLang,
               status: result.status,
               stdout: result.stdout,
               stderr: result.stderr,
@@ -160,6 +219,7 @@ export function registerRunHandlers(io, socket) {
               durationMs: result.durationMs,
               truncated: result.truncated,
               by,
+              createdAt: runDoc.createdAt.toISOString(),
             });
           } catch (dbErr) {
             logger.error({ err: dbErr, runId }, 'Failed to persist run results to DB');

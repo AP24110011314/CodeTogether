@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Navigate, useLocation, Link } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore.js';
 import { Loader2, ArrowRight } from 'lucide-react';
@@ -90,7 +90,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'center',
     alignItems: 'center',
-    minHeight: '100vh',
+    minHeight: '100dvh',
     padding: '24px',
   },
   card: {

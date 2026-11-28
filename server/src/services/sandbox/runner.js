@@ -24,7 +24,7 @@ function killProcessGroup(pid) {
   }
 }
 
-export async function runLocal({ language, code, stdin = '' }) {
+export async function runLocal({ language, code, stdin = '', signal }) {
   const langKey = language?.toLowerCase().trim();
   const config = LANGUAGES[langKey];
 
@@ -52,6 +52,17 @@ export async function runLocal({ language, code, stdin = '' }) {
     };
   }
 
+  if (signal?.aborted) {
+    return {
+      status: 'error',
+      stdout: '',
+      stderr: 'Execution cancelled before start',
+      exitCode: null,
+      durationMs: 0,
+      truncated: false,
+    };
+  }
+
   // 1. Create unique temp directory with strict mode 0700
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ct-run-'));
   await fs.chmod(tempDir, 0o700);
@@ -68,6 +79,7 @@ export async function runLocal({ language, code, stdin = '' }) {
   let timedOut = false;
   let memoryExceeded = false;
   let outputTruncated = false;
+  let cancelled = false;
 
   try {
     // 2. Write source code file
@@ -172,6 +184,20 @@ export async function runLocal({ language, code, stdin = '' }) {
         }
       }, timeoutMs);
 
+      const onAbort = () => {
+        if (!executionDone) {
+          cancelled = true;
+          killProcessGroup(child.pid);
+        }
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+        } else {
+          signal.addEventListener('abort', onAbort, { once: true });
+        }
+      }
+
       // Memory watchdog polling process group RSS every 100ms
       const memoryInterval = setInterval(() => {
         if (!child.pid || executionDone) return;
@@ -237,6 +263,7 @@ export async function runLocal({ language, code, stdin = '' }) {
           executionDone = true;
           clearTimeout(timeoutTimer);
           clearInterval(memoryInterval);
+          if (signal) signal.removeEventListener('abort', onAbort);
           resolve({
             status: 'error',
             stdout,
@@ -251,9 +278,13 @@ export async function runLocal({ language, code, stdin = '' }) {
           executionDone = true;
           clearTimeout(timeoutTimer);
           clearInterval(memoryInterval);
+          if (signal) signal.removeEventListener('abort', onAbort);
 
           let status = 'success';
-          if (timedOut) {
+          if (cancelled) {
+            status = 'error';
+            stderr = stderr ? `${stderr}\nExecution stopped by user.` : 'Execution stopped by user.';
+          } else if (timedOut) {
             status = 'timeout';
           } else if (memoryExceeded) {
             status = 'memory';
@@ -265,7 +296,7 @@ export async function runLocal({ language, code, stdin = '' }) {
             status,
             stdout,
             stderr,
-            exitCode: timedOut || memoryExceeded ? null : exitCode,
+            exitCode: timedOut || memoryExceeded || cancelled ? null : exitCode,
           });
         }
       });

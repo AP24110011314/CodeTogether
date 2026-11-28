@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useRoomStore } from '../../store/roomStore.js';
 import {
   Terminal,
@@ -11,11 +11,19 @@ import {
   Clock,
   User,
   AlertTriangle,
-  Play,
+  Square,
   Loader2,
+  ShieldAlert,
 } from 'lucide-react';
 
-export function OutputPanel({ isBottomOpen, setIsBottomOpen, bottomTab, setBottomTab, isMobileFullHeight = false }) {
+export function OutputPanel({
+  isBottomOpen,
+  setIsBottomOpen,
+  bottomTab,
+  setBottomTab,
+  isMobileFullHeight = false,
+  onStopClick,
+}) {
   const {
     runs,
     activeRun,
@@ -23,7 +31,6 @@ export function OutputPanel({ isBottomOpen, setIsBottomOpen, bottomTab, setBotto
     runError,
     stdin,
     setStdin,
-    setLatestRunResult,
   } = useRoomStore();
 
   const [selectedRun, setSelectedRun] = useState(null);
@@ -190,12 +197,25 @@ export function OutputPanel({ isBottomOpen, setIsBottomOpen, bottomTab, setBotto
               {/* Active in-flight run indicator */}
               {activeRun && (
                 <div style={styles.activeRunBanner}>
-                  <Loader2 size={15} className="spinner" style={{ animation: 'spin 1s linear infinite' }} />
-                  <span>
-                    {activeRun.status === 'queued'
-                      ? `Execution request queued (position ${activeRun.position || 1})...`
-                      : 'Executing code in isolated child-process sandbox...'}
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Loader2 size={15} className="spinner" style={{ animation: 'spin 1s linear infinite' }} />
+                    <span>
+                      {activeRun.status === 'queued'
+                        ? `Execution request queued (position ${activeRun.position || 1})...`
+                        : 'Executing code in isolated child-process sandbox...'}
+                    </span>
+                  </div>
+                  {onStopClick && (
+                    <button
+                      type="button"
+                      onClick={onStopClick}
+                      className="btn btn-danger"
+                      style={{ padding: '4px 10px', fontSize: '0.75rem', height: '26px', gap: '4px' }}
+                    >
+                      <Square size={11} fill="currentColor" />
+                      <span>Stop</span>
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -277,9 +297,13 @@ export function OutputPanel({ isBottomOpen, setIsBottomOpen, bottomTab, setBotto
               ) : !activeRun ? (
                 <div style={styles.outputBox}>
                   <span style={{ color: 'var(--text-muted)' }}>
-                    Ready. Click <strong>"Run"</strong> or press{' '}
+                    Ready. Click <strong>&quot;Run&quot;</strong> or press{' '}
                     <kbd style={styles.kbd}>Cmd/Ctrl + Enter</kbd> to execute your code.
                   </span>
+                  <div style={styles.sandboxNotice}>
+                    <ShieldAlert size={12} style={{ flexShrink: 0 }} />
+                    <span>Dev sandbox uses OS process limits (5s timeout, 256MB cap, 64KB output) rather than container isolation.</span>
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -431,6 +455,7 @@ const styles = {
   activeRunBanner: {
     display: 'flex',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: '8px',
     backgroundColor: 'rgba(var(--primary-rgb), 0.1)',
     color: 'var(--primary)',
@@ -534,9 +559,24 @@ const styles = {
     padding: '6px 0',
   },
   outputBox: {
-    padding: '24px 0',
+    padding: '20px 0',
     textAlign: 'center',
     fontSize: '0.8125rem',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '10px',
+  },
+  sandboxNotice: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    fontSize: '0.6875rem',
+    color: 'var(--text-muted)',
+    backgroundColor: 'var(--glass-bg-subtle)',
+    padding: '4px 10px',
+    borderRadius: 'var(--radius-full)',
+    border: '1px solid var(--glass-border-subtle)',
   },
   kbd: {
     padding: '2px 6px',

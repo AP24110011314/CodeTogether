@@ -49,3 +49,18 @@ export async function removeMemberApi(id, userId) {
   return response.data;
 }
 
+export async function getRoomSnapshotsApi(id) {
+  const response = await http.get(`/rooms/${id}/snapshots`);
+  return response.data;
+}
+
+export async function createRoomSnapshotApi(id, label) {
+  const response = await http.post(`/rooms/${id}/snapshots`, { label });
+  return response.data;
+}
+
+export async function restoreRoomSnapshotApi(id, snapshotId) {
+  const response = await http.post(`/rooms/${id}/snapshots/${snapshotId}/restore`);
+  return response.data;
+}
+

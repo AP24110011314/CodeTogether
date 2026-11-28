@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { Mic, MicOff, Monitor, Radio, Volume2, X } from 'lucide-react';
+import { useState } from 'react';
+import { Mic, MicOff, Monitor, Radio, X } from 'lucide-react';
 import { toast } from '../../store/toastStore.js';
 
-export function VoiceLoungeBar({ members = [], currentUser, onClose }) {
+export function VoiceLoungeBar({ members = [], onClose }) {
   const [isMuted, setIsMuted] = useState(false);
   const [isSharingScreen, setIsSharingScreen] = useState(false);
 
@@ -21,7 +21,7 @@ export function VoiceLoungeBar({ members = [], currentUser, onClose }) {
       <div style={styles.left}>
         <div style={styles.liveBadge}>
           <Radio size={13} style={{ color: 'var(--success)' }} />
-          <span>Classroom Voice Lounge</span>
+          <span>Audio Lounge (Local Preview)</span>
         </div>
 
         {/* Member Audio Avatars */}

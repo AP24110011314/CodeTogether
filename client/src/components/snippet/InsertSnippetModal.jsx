@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { getSnippetsApi } from '../../api/snippets.js';
 import { FileInput, Search, X, Loader2 } from 'lucide-react';
 
@@ -79,7 +79,7 @@ export function InsertSnippetModal({ isOpen, onClose, onInsert }) {
         </div>
 
         {/* Split Browser */}
-        <div style={styles.body}>
+        <div className="modal-split-grid" style={styles.body}>
           {/* Left: Snippet list */}
           <div style={styles.snippetList}>
             {isLoading && snippets.length === 0 ? (

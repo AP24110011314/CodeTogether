@@ -17,12 +17,16 @@ const storage = {
   set: (key, val) => {
     try {
       if (typeof window !== 'undefined') localStorage.setItem(key, val);
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   },
   remove: (key) => {
     try {
       if (typeof window !== 'undefined') localStorage.removeItem(key);
-    } catch {}
+    } catch {
+      // ignore storage errors
+    }
   },
 };
 
@@ -118,7 +122,9 @@ export const useAuthStore = create((set, get) => ({
     if (savedUserStr) {
       try {
         cachedUser = JSON.parse(savedUserStr);
-      } catch {}
+      } catch {
+        // ignore invalid cached user
+      }
     }
 
     // Fast Path: If no stored token and no refresh token, this is an unauthenticated visitor.
@@ -137,7 +143,7 @@ export const useAuthStore = create((set, get) => ({
         storage.set(USER_KEY, JSON.stringify(meData.user));
         set({ user: meData.user, isInitialized: true });
         return;
-      } catch (err) {
+      } catch {
         // Token might be expired, fall through to refresh
       }
     }
@@ -154,7 +160,7 @@ export const useAuthStore = create((set, get) => ({
       const meData = await getMeApi();
       storage.set(USER_KEY, JSON.stringify(meData.user));
       set({ user: meData.user, isInitialized: true });
-    } catch (err) {
+    } catch {
       // Both access token and refresh failed
       storage.remove(TOKEN_KEY);
       storage.remove(REFRESH_KEY);
