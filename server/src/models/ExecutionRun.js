@@ -42,10 +42,17 @@ const executionRunSchema = new mongoose.Schema(
         'success',
         'error',
         'timeout',
+        'input_timeout',
+        'stopped',
         'memory',
         'rejected',
       ],
       required: true,
+    },
+    interactiveMode: {
+      type: String,
+      enum: ['pty', 'pipe', 'batch'],
+      default: 'pty',
     },
     exitCode: {
       type: Number,

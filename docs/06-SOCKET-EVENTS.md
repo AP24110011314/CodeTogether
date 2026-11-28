@@ -47,12 +47,16 @@ Client awareness local state: `{ user: {id, name, color}, typing: boolean }`. Se
 ## Code Execution
 | Direction | Event | Payload |
 |-----------|-------|---------|
-| C→S | `run:start` | `{roomId, language, stdin}` (editor+; source = server Y.Doc text) |
-| C→S | `run:cancel` | `{roomId, runId?}` (runner or owner cancels active run) |
+| C→S | `run:start` | `{roomId, language, stdin?, cols?, rows?}` (editor+; source = server Y.Doc text; optional `stdin` is written line-by-line automatically) |
 | S→C | `run:queued` | `{runId, position, by}` |
-| S→C | `run:started` | `{runId, by}` |
-| S→C | `run:result` | `{runId, id, language, status, stdout, stderr, exitCode, durationMs, truncated, by, createdAt}` |
-| S→C | `run:rejected` | `{reason: 'rate_limit'|'queue_full'|'forbidden'|'unsupported'}` |
+| S→C | `run:started` | `{runId, by, language, mode?}` (`mode`: `'pty' \| 'pipe' \| 'batch'`) |
+| S→C | `run:output` | `{runId, stream: 'stdout'\|'stderr', data}` (real-time interactive output chunks broadcast to room) |
+| C→S | `run:input` | `{runId, data}` (runner or owner only; max 4 KB/msg, 64 KB/run; appends newline/CR) |
+| C→S | `run:resize` | `{runId, cols, rows}` (runner or owner; resizes active PTY) |
+| C→S | `run:stop` | `{runId}` (runner or owner kills active run -> `status: 'stopped'`) |
+| C→S | `run:cancel` | `{roomId, runId?}` (legacy cancel alias -> `status: 'error'`) |
+| S→C | `run:result` | `{runId, id, language, status, stdout, stderr, exitCode, durationMs, truncated, interactiveMode, by, createdAt}` |
+| S→C | `run:rejected` | `{reason: 'rate_limit'\|'queue_full'\|'forbidden'\|'unsupported', message}` |
 
 ## Server Internals
 - Socket rooms named `room:<roomId>`.

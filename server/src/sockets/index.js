@@ -5,7 +5,7 @@ import { registerRoomHandlers, getRoomOnlineMembers } from './roomHandlers.js';
 import { registerYjsHandlers } from './yjsHandlers.js';
 import { registerAwarenessHandlers, removeSocketAwareness } from './awarenessHandlers.js';
 import { registerChatHandlers, broadcastSystemMessage } from './chatHandlers.js';
-import { registerRunHandlers } from './runHandlers.js';
+import { registerRunHandlers, cleanupUserRunsOnDisconnect } from './runHandlers.js';
 import { yjsManager } from '../services/yjsManager.js';
 import logger from '../utils/logger.js';
 
@@ -75,6 +75,7 @@ export function setupSockets(io) {
           await broadcastSystemMessage(io, roomId, `${user.name} left the room`);
 
           yjsManager.releaseDoc(roomId);
+          cleanupUserRunsOnDisconnect(io, roomId, user.id);
           const members = await getRoomOnlineMembers(io, roomId);
           io.to(`room:${roomId}`).emit('room:members', members);
         } catch (err) {

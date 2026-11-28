@@ -6,6 +6,7 @@ import { can, getUserRoleInRoom } from '../services/permissions.js';
 import { yjsManager } from '../services/yjsManager.js';
 import { sendInitialAwareness, removeSocketAwareness } from './awarenessHandlers.js';
 import { broadcastSystemMessage } from './chatHandlers.js';
+import { cleanupUserRunsOnDisconnect } from './runHandlers.js';
 import logger from '../utils/logger.js';
 
 const joinPayloadSchema = z.object({
@@ -196,6 +197,7 @@ export function registerRoomHandlers(io, socket) {
       socket.leave(`room:${roomId}`);
       socket.data.rooms.delete(roomId);
       yjsManager.releaseDoc(roomId);
+      cleanupUserRunsOnDisconnect(io, roomId, user.id, 1000);
 
       const members = await getRoomOnlineMembers(io, roomId);
       io.to(`room:${roomId}`).emit('room:members', members);

@@ -5,8 +5,9 @@
 brew install node            # Node 20+
 brew tap mongodb/brew && brew install mongodb-community
 brew services start mongodb-community
-# optional language toolchains for the sandbox
+# optional language toolchains for the sandbox & native node-pty build tools
 brew install python gcc go openjdk
+xcode-select --install   # required on macOS if node-pty needs native compilation
 ```
 If `mongosh` or `node` is not found on Apple Silicon, add `eval "$(/opt/homebrew/bin/brew shellenv)"` to `~/.zshrc`.
 Alternative to local Mongo: a free MongoDB Atlas cluster (set `MONGODB_URI`).
@@ -25,6 +26,8 @@ JWT_ACCESS_SECRET=change-me-long-random
 JWT_REFRESH_SECRET=change-me-another-long-random
 EXECUTOR=local
 RUN_TIMEOUT_MS=5000
+RUN_IDLE_TIMEOUT_MS=60000
+RUN_WALL_TIMEOUT_MS=300000
 RUN_MEMORY_MB=256
 RUN_OUTPUT_LIMIT_KB=64
 RUN_CONCURRENCY=2

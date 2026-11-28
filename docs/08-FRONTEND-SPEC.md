@@ -29,7 +29,7 @@
 - **SocketIOProvider** (`lib/SocketIOProvider.js`): implements doc 06 sync + awareness; exposes `status` (`connecting|connected|disconnected`) and `synced` flag. Show a banner while disconnected.
 - **UserList / TypingIndicator**: from awareness states; avatar = first letter on `color` background.
 - **ChatPanel**: virtualized/auto-scroll list, send on Enter, Shift+Enter newline, unread badge.
-- **OutputPanel / StdinInput / RunHistory**: per doc 07 §8; Run disabled for viewers and while the user's run is active.
+- **OutputPanel / Interactive Terminal / Stdin / RunHistory**: powered by `@xterm/xterm` + `@xterm/addon-fit`; streams `run:output` in real time, supports direct typing at prompts (`run:input`) + `run:resize`, a **Stop** (`run:stop`) button, status badges (`Running`, `Success`, `Error`, `Timeout`, `Input timeout`, `Stopped`), an optional quick-input bar + `^D` for mobile/touch keyboards, degraded piped-mode notice when applicable, a smart input hint if code reads input and exits immediately without input, optional pre-fill Stdin tab, and read-only terminal watching for non-runners/viewers. Run disabled for viewers and while a run is active in the room.
 - **SaveSnippetModal / SnippetList**: title, tags input, language prefilled.
 - **MembersModal / ShareModal**: owner-only controls hidden for others.
 

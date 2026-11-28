@@ -38,8 +38,11 @@ export const useRoomStore = create((set, get) => ({
   connectionStatus: 'disconnected', // 'disconnected' | 'connecting' | 'connected'
   availableLanguages: [],
   runs: [],
-  activeRun: null, // { runId, status: 'queued' | 'running', position, by }
+  activeRun: null, // { runId, status: 'queued' | 'running', position, by, mode, language }
   latestRunResult: null,
+  liveOutputChunks: [], // [{ runId, stream, data }]
+  liveTranscript: '',
+  terminalClearSeq: 0,
   runError: null,
   stdin: '',
   followingUserId: null,
@@ -134,6 +137,20 @@ export const useRoomStore = create((set, get) => ({
   setActiveRun: (activeRun) => set({ activeRun }),
 
   setLatestRunResult: (latestRunResult) => set({ latestRunResult }),
+
+  resetLiveTerminal: () =>
+    set((state) => ({
+      liveOutputChunks: [],
+      liveTranscript: '',
+      latestRunResult: null,
+      terminalClearSeq: state.terminalClearSeq + 1,
+    })),
+
+  appendLiveOutput: (runId, stream, data) =>
+    set((state) => ({
+      liveOutputChunks: [...state.liveOutputChunks, { runId, stream, data }],
+      liveTranscript: state.liveTranscript + data,
+    })),
 
   setRunError: (runError) => set({ runError }),
 

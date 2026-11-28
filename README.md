@@ -11,7 +11,7 @@
 ### Key Highlights
 - **Zero Conflict Editing**: Powered by [Yjs](https://github.com/yjs/yjs) CRDTs over WebSockets with live cursor and selection tracking.
 - **Pedagogical AI Tutor**: Powered by **Google Gemini** (`gemini-3.5-flash` via `@google/genai`), offering step-by-step guidance, Big-O analysis, and hints rather than raw answers.
-- **Multi-Language Sandboxed Execution**: Run JavaScript, Python 3, TypeScript, C, C++, and Java safely without requiring Docker.
+- **Multi-Language Interactive Sandbox**: Run JavaScript, TypeScript, Python 3, Java, C, C++, and SQL (in-memory SQLite) interactively inside a real `node-pty` terminal (`@xterm/xterm` frontend) with live stdin/stdout streaming, piped fallback, and CPU/memory/idle guards—without requiring Docker.
 - **Instant Join**: Join any classroom directly using full URLs, relative paths, or room codes. Unauthenticated users are redirected to login and returned seamlessly to their destination without losing invite tokens.
 - **macOS Liquid Glass UI**: Clean typography, frosted glass blur surfaces (`backdrop-filter`), animated gradient mesh backgrounds, light/dark themes, and full mobile responsiveness down to 360px.
 - **AirPlay Safe**: Strict port governance (Backend: `4000`, Frontend: `5173`) avoiding macOS port `5000` conflicts.
@@ -98,6 +98,7 @@
 
 ### Prerequisites
 - **Node.js**: v18.0.0 or higher
+- **macOS Build Tools (for `node-pty`)**: `xcode-select --install` (used if prebuilt `node-pty` binaries are unavailable; falls back automatically to piped stdin if unavailable)
 - **MongoDB**: Local instance running on port `27017` or a MongoDB Atlas connection URI
 
 ### 1. Clone & Install Dependencies
@@ -301,7 +302,11 @@ npm run build
   - `room:users`: Current active participant roster.
   - `room:role-change`: Instant privilege elevation/demotion notifications.
 - **Chat**:
-  - `chat:message`: Instant room-scoped messaging with author metadata.
+  - `chat:message` / `chat:react` / `chat:reaction`: Instant room-scoped messaging and emoji reactions.
+- **Interactive Code Execution (`node-pty` + `@xterm/xterm`)**:
+  - `run:start` (`{roomId, language, stdin?, cols?, rows?}`) → `run:queued` / `run:started`
+  - `run:output` (`{runId, stream, data}`): Live streamed terminal output broadcast to all room members
+  - `run:input` (`{runId, data}`), `run:resize` (`{runId, cols, rows}`), `run:stop` (`{runId}`) → `run:result` (`status`: `success | error | timeout | input_timeout | stopped | memory | rejected`)
 
 ---
 

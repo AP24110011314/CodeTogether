@@ -62,6 +62,8 @@ export default function Room() {
     setActiveRun,
     setLatestRunResult,
     addRun,
+    resetLiveTerminal,
+    appendLiveOutput,
     setRuns,
     setAvailableLanguages,
     setRunError,
@@ -159,9 +161,12 @@ export default function Room() {
     if (!socket || !socket.connected || !room?.id) return;
 
     setRunError(null);
+    resetLiveTerminal();
     setActiveRun({
       status: 'queued',
       by: { id: user?.id, name: user?.name },
+      language,
+      mode: 'pty',
     });
     setBottomTab('output');
     setIsBottomOpen(true);
@@ -193,15 +198,20 @@ export default function Room() {
   const handleStopCode = () => {
     const socket = getSocket();
     if (!socket || !socket.connected || !room?.id) return;
-    socket.emit(
-      'run:cancel',
-      { roomId: room.id, runId: activeRun?.runId },
-      (ack) => {
+
+    if (activeRun?.runId) {
+      socket.emit('run:stop', { runId: activeRun.runId }, (ack) => {
         if (ack?.ok) {
-          toast.info('Execution stop requested');
+          toast.info('Stopping execution...');
         }
-      }
-    );
+      });
+    } else {
+      socket.emit('run:cancel', { roomId: room.id }, (ack) => {
+        if (ack?.ok) {
+          toast.info('Stopping execution...');
+        }
+      });
+    }
   };
 
   // Keyboard shortcuts listener
@@ -401,11 +411,13 @@ export default function Room() {
     });
 
     socket.on('run:queued', (payload) => {
+      resetLiveTerminal();
       setActiveRun({
         runId: payload.runId,
         status: 'queued',
         position: payload.position,
         by: payload.by,
+        mode: 'pty',
       });
       setRunError(null);
       setBottomTab('output');
@@ -413,12 +425,23 @@ export default function Room() {
     });
 
     socket.on('run:started', (payload) => {
+      const current = useRoomStore.getState().activeRun;
+      if (!current || current.runId !== payload.runId) {
+        resetLiveTerminal();
+      }
       setActiveRun({
         runId: payload.runId,
         status: 'running',
         by: payload.by,
+        language: payload.language,
+        mode: payload.mode || current?.mode || 'pty',
       });
       setRunError(null);
+    });
+
+    socket.on('run:output', (payload) => {
+      if (!payload?.data) return;
+      appendLiveOutput(payload.runId, payload.stream || 'stdout', payload.data);
     });
 
     socket.on('run:rejected', (payload) => {
@@ -447,6 +470,10 @@ export default function Room() {
         toast.success(`Run finished in ${result.durationMs || 0}ms`);
       } else if (result.status === 'timeout') {
         toast.warning('Execution timed out');
+      } else if (result.status === 'input_timeout') {
+        toast.warning('Program timed out waiting for input');
+      } else if (result.status === 'stopped') {
+        toast.info('Execution stopped');
       } else if (result.status === 'memory') {
         toast.error('Execution exceeded memory limit');
       }
@@ -474,6 +501,8 @@ export default function Room() {
     setActiveRun,
     setLatestRunResult,
     addRun,
+    resetLiveTerminal,
+    appendLiveOutput,
     setRunError,
     setConnectionStatus,
   ]);
@@ -623,6 +652,7 @@ export default function Room() {
                 setBottomTab={setBottomTab}
                 isMobileFullHeight={isMobile && mobileView === 'console'}
                 onStopClick={handleStopCode}
+                getEditorCode={() => editorRef.current?.getValue() || ''}
               />
             )}
           </div>

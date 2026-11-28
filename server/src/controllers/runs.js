@@ -66,6 +66,7 @@ export async function getRoomRuns(req, res, next) {
       exitCode: r.exitCode,
       durationMs: r.durationMs,
       truncated: r.truncated,
+      interactiveMode: r.interactiveMode || 'pty',
       createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
     }));
 

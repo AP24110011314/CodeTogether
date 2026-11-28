@@ -25,7 +25,7 @@ export const LANGUAGES = {
   python: {
     name: 'Python 3',
     file: 'main.py',
-    run: ['python3', 'main.py'],
+    run: ['python3', '-u', 'main.py'],
     probe: ['python3'],
   },
   typescript: {
@@ -64,7 +64,7 @@ export const LANGUAGES = {
   sql: {
     name: 'SQL (SQLite)',
     file: 'main.sql',
-    run: ['python3', SQL_RUNNER_PATH, 'main.sql'],
+    run: ['python3', '-u', SQL_RUNNER_PATH, 'main.sql'],
     probe: ['python3'],
   },
 };

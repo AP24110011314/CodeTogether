@@ -542,4 +542,150 @@ describe('Phase 8 — Code Execution Sandbox & Security Testing', () => {
       clientOwner.disconnect();
     });
   });
+
+  describe('6. Interactive PTY Terminal & Socket I/O Tests', () => {
+    it('enforces idle-input timeout with status "input_timeout" when waiting on input', async () => {
+      const code = `
+        const readline = require('readline');
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        rl.question('Waiting: ', () => rl.close());
+      `;
+      const res = await runLocal({
+        language: 'javascript',
+        code,
+        interactive: true,
+        idleTimeoutMs: 650,
+      });
+
+      expect(res.status).toBe('input_timeout');
+      expect(res.stdout).toContain('Waiting:');
+    });
+
+    it('kills interactive busy infinite loop via CPU limit (~5s) with status "timeout"', async () => {
+      const res = await runLocal({
+        language: 'javascript',
+        code: 'while (true) {}',
+        interactive: true,
+        cpuTimeoutMs: 3000,
+        idleTimeoutMs: 60000,
+      });
+
+      expect(res.status).toBe('timeout');
+      expect(res.durationMs).toBeGreaterThanOrEqual(2500);
+      expect(res.durationMs).toBeLessThan(6500);
+    }, 10000);
+
+    it('truncates interactive 64 KB+ output safely', async () => {
+      const res = await runLocal({
+        language: 'javascript',
+        code: 'console.log("Z".repeat(200000));',
+        interactive: true,
+      });
+
+      expect(res.truncated).toBe(true);
+      expect(Buffer.byteLength(res.stdout, 'utf8')).toBeLessThanOrEqual(64 * 1024 + 10);
+    });
+
+    it('streams prompt via run:output, waits for run:input, broadcasts live to peers, and saves transcript', async () => {
+      const clientOwner = await connectClient(tokenOwner);
+      const clientViewer = await connectClient(tokenViewer);
+
+      await new Promise((resolve) => clientOwner.emit('room:join', { slug: testRoom.slug }, resolve));
+      await new Promise((resolve) => clientViewer.emit('room:join', { slug: testRoom.slug }, resolve));
+
+      const doc = await yjsManager.getDoc(testRoom.id);
+      const ytext = doc.getText('monaco');
+      ytext.delete(0, ytext.length);
+      ytext.insert(
+        0,
+        `const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+rl.question('First: ', (a) => {
+  rl.question('Second: ', (b) => {
+    console.log('Answer=' + (Number(a) + Number(b)));
+    rl.close();
+  });
+});`
+      );
+
+      let ownerTranscript = '';
+      let viewerTranscript = '';
+      let step = 0;
+
+      const result = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('Interactive socket timeout: ' + ownerTranscript)), 10000);
+        clientOwner.on('run:output', (p) => {
+          ownerTranscript += p.data || '';
+          if (step === 0 && ownerTranscript.includes('First:')) {
+            step = 1;
+            clientOwner.emit('run:input', { runId: p.runId, data: '14\n' });
+          } else if (step === 1 && ownerTranscript.includes('Second:')) {
+            step = 2;
+            clientOwner.emit('run:input', { runId: p.runId, data: '28\n' });
+          }
+        });
+        clientViewer.on('run:output', (p) => {
+          viewerTranscript += p.data || '';
+        });
+        clientOwner.once('run:result', (r) => {
+          clearTimeout(timer);
+          resolve(r);
+        });
+        clientOwner.emit('run:start', { roomId: testRoom.id, language: 'javascript' });
+      });
+
+      expect(result.status).toBe('success');
+      expect(result.exitCode).toBe(0);
+      expect(ownerTranscript).toContain('Answer=42');
+      expect(viewerTranscript).toContain('Answer=42');
+
+      const saved = await ExecutionRun.findById(result.runId);
+      expect(saved.stdout).toContain('First:');
+      expect(saved.stdout).toContain('Answer=42');
+
+      clientOwner.disconnect();
+      clientViewer.disconnect();
+    }, 12000);
+
+    it('rejects viewer run:input with Forbidden and stops waiting run on run:stop', async () => {
+      const clientOwner = await connectClient(tokenOwner);
+      const clientViewer = await connectClient(tokenViewer);
+
+      await new Promise((resolve) => clientOwner.emit('room:join', { slug: testRoom.slug }, resolve));
+      await new Promise((resolve) => clientViewer.emit('room:join', { slug: testRoom.slug }, resolve));
+
+      const doc = await yjsManager.getDoc(testRoom.id);
+      const ytext = doc.getText('monaco');
+      ytext.delete(0, ytext.length);
+      ytext.insert(
+        0,
+        `const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+rl.question('Hold: ', () => rl.close());`
+      );
+
+      const startedP = new Promise((resolve) => clientOwner.once('run:started', resolve));
+      const resultP = new Promise((resolve) => clientOwner.once('run:result', resolve));
+
+      clientOwner.emit('run:start', { roomId: testRoom.id, language: 'javascript' });
+      const started = await startedP;
+
+      const viewerInputAck = await new Promise((resolve) => {
+        clientViewer.emit('run:input', { runId: started.runId, data: 'bad\n' }, resolve);
+      });
+      expect(viewerInputAck.ok).toBe(false);
+      expect(viewerInputAck.error).toMatch(/forbidden/i);
+
+      const stopAck = await new Promise((resolve) => {
+        clientOwner.emit('run:stop', { runId: started.runId }, resolve);
+      });
+      expect(stopAck.ok).toBe(true);
+
+      const stoppedRes = await resultP;
+      expect(stoppedRes.status).toBe('stopped');
+
+      clientOwner.disconnect();
+      clientViewer.disconnect();
+    });
+  });
 });
