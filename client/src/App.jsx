@@ -6,6 +6,7 @@ import { useThemeStore } from './store/themeStore.js';
 import { ErrorBoundary } from './components/common/ErrorBoundary.jsx';
 import { ToastContainer } from './components/common/ToastContainer.jsx';
 import { BackgroundMesh } from './components/common/BackgroundMesh.jsx';
+import { getBaseApiUrl } from './api/http.js';
 
 export default function App() {
   const initAuth = useAuthStore((state) => state.initAuth);
@@ -14,6 +15,8 @@ export default function App() {
   useEffect(() => {
     initTheme();
     initAuth();
+    // Non-blocking wakeup ping for Render free-tier cold starts
+    fetch(`${getBaseApiUrl()}/health`, { method: 'GET', mode: 'cors' }).catch(() => {});
   }, [initAuth, initTheme]);
 
   return (

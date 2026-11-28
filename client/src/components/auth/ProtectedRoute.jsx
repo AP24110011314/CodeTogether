@@ -14,12 +14,12 @@ export function ProtectedRoute({ children }) {
       setShowWakeupNotice(true);
     }, 3000);
 
-    // If still not initialized after 7 seconds, force fail to login so user is never trapped
+    // If still not initialized after 4 seconds, unblock cleanly so user is never trapped
     const fallbackTimer = setTimeout(() => {
       if (!useAuthStore.getState().isInitialized) {
         useAuthStore.setState({ isInitialized: true, user: null, accessToken: null });
       }
-    }, 7000);
+    }, 4000);
 
     return () => {
       clearTimeout(noticeTimer);

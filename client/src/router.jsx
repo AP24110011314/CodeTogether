@@ -1,27 +1,59 @@
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter } from 'react-router-dom';
-import Login from './pages/Login.jsx';
-import Register from './pages/Register.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Room from './pages/Room.jsx';
-import Snippets from './pages/Snippets.jsx';
-import PublicSnippet from './pages/PublicSnippet.jsx';
-import NotFound from './pages/NotFound.jsx';
 import { ProtectedRoute } from './components/auth/ProtectedRoute.jsx';
+
+const Login = lazy(() => import('./pages/Login.jsx'));
+const Register = lazy(() => import('./pages/Register.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Room = lazy(() => import('./pages/Room.jsx'));
+const Snippets = lazy(() => import('./pages/Snippets.jsx'));
+const PublicSnippet = lazy(() => import('./pages/PublicSnippet.jsx'));
+const NotFound = lazy(() => import('./pages/NotFound.jsx'));
+
+const routeFallback = (
+  <div
+    style={{
+      minHeight: '100dvh',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: '24px',
+    }}
+  >
+    <div
+      className="glass-strong"
+      style={{
+        padding: '24px 32px',
+        borderRadius: '18px',
+        textAlign: 'center',
+        fontSize: '0.875rem',
+        fontWeight: '600',
+        color: 'var(--text-secondary)',
+      }}
+    >
+      Loading view...
+    </div>
+  </div>
+);
+
+const withSuspense = (element) => (
+  <Suspense fallback={routeFallback}>{element}</Suspense>
+);
 
 export const router = createBrowserRouter([
   {
     path: '/login',
-    element: <Login />,
+    element: withSuspense(<Login />),
   },
   {
     path: '/register',
-    element: <Register />,
+    element: withSuspense(<Register />),
   },
   {
     path: '/',
     element: (
       <ProtectedRoute>
-        <Dashboard />
+        {withSuspense(<Dashboard />)}
       </ProtectedRoute>
     ),
   },
@@ -29,7 +61,7 @@ export const router = createBrowserRouter([
     path: '/snippets',
     element: (
       <ProtectedRoute>
-        <Snippets />
+        {withSuspense(<Snippets />)}
       </ProtectedRoute>
     ),
   },
@@ -37,17 +69,16 @@ export const router = createBrowserRouter([
     path: '/room/:slug',
     element: (
       <ProtectedRoute>
-        <Room />
+        {withSuspense(<Room />)}
       </ProtectedRoute>
     ),
   },
   {
     path: '/s/:shareToken',
-    element: <PublicSnippet />,
+    element: withSuspense(<PublicSnippet />),
   },
   {
     path: '*',
-    element: <NotFound />,
+    element: withSuspense(<NotFound />),
   },
 ]);
-

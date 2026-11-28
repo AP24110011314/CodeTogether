@@ -30,11 +30,27 @@ const storage = {
   },
 };
 
+const parseCachedUser = () => {
+  const raw = storage.get(USER_KEY);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
+const initialAccessToken = storage.get(TOKEN_KEY);
+const initialRefreshToken = storage.get(REFRESH_KEY);
+const initialCachedUser = parseCachedUser();
+const hasFastSession = Boolean(initialAccessToken && initialCachedUser);
+const isClearlyLoggedOut = !initialAccessToken && !initialRefreshToken;
+
 export const useAuthStore = create((set, get) => ({
-  user: null,
-  accessToken: storage.get(TOKEN_KEY),
+  user: hasFastSession ? initialCachedUser : null,
+  accessToken: initialAccessToken,
   isLoading: false,
-  isInitialized: false,
+  isInitialized: isClearlyLoggedOut || hasFastSession,
   error: null,
 
   setAccessToken: (accessToken) => {
@@ -114,41 +130,54 @@ export const useAuthStore = create((set, get) => ({
   },
 
   initAuth: async () => {
-    if (get().isInitialized) return;
-
     const savedToken = storage.get(TOKEN_KEY);
-    const savedUserStr = storage.get(USER_KEY);
-    let cachedUser = null;
-    if (savedUserStr) {
-      try {
-        cachedUser = JSON.parse(savedUserStr);
-      } catch {
-        // ignore invalid cached user
-      }
-    }
-
-    // Fast Path: If no stored token and no refresh token, this is an unauthenticated visitor.
-    // Immediately finish initialization without waiting for any network calls!
     const savedRefreshToken = storage.get(REFRESH_KEY);
+    const cachedUser = parseCachedUser();
+
+    // Fast Path 1: No stored tokens -> immediately ready for /login without blocking
     if (!savedToken && !savedRefreshToken) {
       set({ user: null, accessToken: null, isInitialized: true });
       return;
     }
 
-    // Hydrate existing token into state immediately
+    // Fast Path 2: Cached session exists -> render UI immediately and verify in background
+    if (savedToken && cachedUser) {
+      if (!get().isInitialized || !get().user) {
+        set({ accessToken: savedToken, user: cachedUser, isInitialized: true });
+      }
+      try {
+        const meData = await getMeApi();
+        storage.set(USER_KEY, JSON.stringify(meData.user));
+        set({ user: meData.user, isInitialized: true });
+      } catch (err) {
+        const status = err?.response?.status;
+        // Only clear local session when server explicitly rejects auth (401/403 after refresh attempt)
+        if (status === 401 || status === 403) {
+          storage.remove(TOKEN_KEY);
+          storage.remove(REFRESH_KEY);
+          storage.remove(USER_KEY);
+          set({ user: null, accessToken: null, isInitialized: true });
+        }
+      }
+      return;
+    }
+
+    // Hydrate token without cached user, or attempt refresh
     if (savedToken) {
-      set({ accessToken: savedToken, user: cachedUser });
+      set({ accessToken: savedToken });
       try {
         const meData = await getMeApi();
         storage.set(USER_KEY, JSON.stringify(meData.user));
         set({ user: meData.user, isInitialized: true });
         return;
-      } catch {
-        // Token might be expired, fall through to refresh
+      } catch (err) {
+        if (!err?.response) {
+          set({ isInitialized: true });
+          return;
+        }
       }
     }
 
-    // Attempt token refresh
     try {
       const refreshData = await refreshApi();
       storage.set(TOKEN_KEY, refreshData.accessToken);
@@ -161,7 +190,6 @@ export const useAuthStore = create((set, get) => ({
       storage.set(USER_KEY, JSON.stringify(meData.user));
       set({ user: meData.user, isInitialized: true });
     } catch {
-      // Both access token and refresh failed
       storage.remove(TOKEN_KEY);
       storage.remove(REFRESH_KEY);
       storage.remove(USER_KEY);

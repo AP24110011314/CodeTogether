@@ -26,7 +26,7 @@ export { io, server };
 
 async function bootstrap() {
   try {
-    await connectDB();
+    // Bind HTTP port immediately so platform health probes (/api/health) succeed fast during cold starts
     server.listen(env.PORT, '0.0.0.0', () => {
       logger.info(`Server listening on port ${env.PORT} on 0.0.0.0 in ${env.NODE_ENV} mode`);
       logger.info(`Allowed client URL: ${env.CLIENT_URL}`);
@@ -36,6 +36,7 @@ async function bootstrap() {
         logger.info(`AI Tutor configured with model: ${env.GEMINI_MODEL}`);
       }
     });
+    await connectDB();
   } catch (error) {
     logger.error({ err: error }, 'Failed to start server');
     process.exit(1);

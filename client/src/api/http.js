@@ -17,7 +17,7 @@ const API_BASE_URL = getBaseApiUrl();
 
 export const http = axios.create({
   baseURL: API_BASE_URL,
-  timeout: 15000,
+  timeout: 45000,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -96,7 +96,7 @@ http.interceptors.response.use(
       const response = await axios.post(
         `${API_BASE_URL}/auth/refresh`,
         { refreshToken: storedRefreshToken },
-        { withCredentials: true, timeout: 15000 }
+        { withCredentials: true, timeout: 45000 }
       );
       const { accessToken, refreshToken: newRefreshToken } = response.data;
 
